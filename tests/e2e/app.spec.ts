@@ -362,8 +362,12 @@ test('共犯の刑で、選ばれた人の名前が命令に入る', async ({ pa
 
 test('ブラウザの「戻る」で、令状と用紙が閉じる', async ({ page }) => {
   await open(page, seeded());
+  // 遅い端末で、開いた直後に「戻る」を押してもアプリの外へ抜けないこと
+  const cdp = await page.context().newCDPSession(page);
+  await cdp.send('Emulation.setCPUThrottlingRate', { rate: 12 });
   await page.click('#settings');
   await page.goBack();
+  await cdp.send('Emulation.setCPUThrottlingRate', { rate: 1 });
   await expect(page.locator('dialog')).toHaveCount(0);
   await page.click('#order');
   await expect(page.locator('main.writ')).toBeVisible();

@@ -1,4 +1,4 @@
-import { useEffect, useRef } from 'preact/hooks';
+import { useLayoutEffect, useRef } from 'preact/hooks';
 import { Capacitor } from '@capacitor/core';
 
 /** 「戻る」で閉じるものを積む。Androidの戻るボタンとブラウザの戻るの両方で使う。 */
@@ -17,7 +17,8 @@ const push = () => {
 export function useBack(active: boolean, fn: () => void) {
   const ref = useRef({ fn });
   ref.current.fn = fn;
-  useEffect(() => {
+  // 描画を待つと、遅い端末では履歴を積む前に「戻る」が押され、アプリの外へ抜ける
+  useLayoutEffect(() => {
     if (!active) return;
     const item = ref.current;
     stack.push(item);
