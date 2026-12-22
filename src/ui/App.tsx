@@ -1,0 +1,207 @@
+import { useCallback, useEffect, useRef, useState } from 'preact/hooks';
+import type { Law, Order } from '../content/orders';
+import type { SpecialId } from '../content/special';
+import { BAR_STAGES, complete, dailyOrder, findOrder, pick, release, type Ctx, type Entry, type State } from '../engine';
+import { unlockAudio } from '../platform/feel';
+import { canNotify, notifyPending, scheduleRaids } from '../platform/notify';
+import { skyAt } from '../sky';
+import { get, patch, set, useStore } from '../store';
+import { initBack, useBack } from './back';
+import { DoneView, ReleaseView } from './Done';
+import { Exec, type Result } from './Exec';
+import { Home } from './Home';
+import { Laws } from './Laws';
+import { Onboarding } from './Onboarding';
+import { Record } from './Record';
+import { viewOf } from './Scene';
+import { Settings } from './Settings';
+import { SpecialList, SpecialRun } from './Special';
+import { Writ } from './Writ';
+
+type Tab = 'home' | 'special' | 'record' | 'laws';
+type Flow =
+  | null
+  | { at: 'writ'; order: Order; seen: string[]; daily?: boolean }
+  | { at: 'exec'; order: Order; daily?: boolean }
+  | { at: 'special'; id: SpecialId }
+  | { at: 'done'; order: Order; entry: Entry; before: number[]; bent: number; released: boolean }
+  | { at: 'release' };
+
+const TABS: { id: Tab; mark: string; name: string }[] = [
+  { id: 'home', mark: '窓', name: 'いま' },
+  { id: 'special', mark: '刑', name: '特別刑' },
+  { id: 'record', mark: '録', name: '前科' },
+  { id: 'laws', mark: '法', name: '六法' },
+];
+
+const ctxOf = (s: State): Ctx => ({ place: s.place, mins: s.mins, now: new Date(), loudOk: s.loudOk, bodyOk: s.bodyOk });
+
+export function App() {
+  const s = useStore();
+  const [tab, setTab] = useState<Tab>('home');
+  const [flow, setFlow] = useState<Flow>(null);
+  const [focus, setFocus] = useState<Law | null>(null);
+  const [settings, setSettings] = useState(false);
+  const tabRef = useRef(tab);
+  tabRef.current = tab;
+  const view = viewOf(s.releases.length);
+
+  const order = useCallback((seen: string[] = []) => {
+    const cur = get();
+    const o = pick(cur, ctxOf(cur), Math.random, seen);
+    setFlow({ at: 'writ', order: o, seen: [...seen, o.id] });
+  }, []);
+
+  useBack(flow !== null, () => setFlow(null));
+
+  // 夜は用紙も暗くする
+  useEffect(() => {
+    const f = () => document.documentElement.toggleAttribute('data-night', skyAt(new Date()).night > 0.45);
+    f();
+    const t = setInterval(f, 60_000);
+    return () => clearInterval(t);
+  }, []);
+
+  useEffect(() => {
+    const u = () => unlockAudio();
+    addEventListener('pointerdown', u, { capture: true });
+    initBack(() => {
+      if (tabRef.current === 'home') return false;
+      setTab('home');
+      return true;
+    });
+    void scheduleRaids(get());
+    if (canNotify)
+      void import('@capacitor/local-notifications').then(({ LocalNotifications }) =>
+        LocalNotifications.addListener('localNotificationActionPerformed', ({ notification }) => {
+          const cur = get();
+          if (!cur.signedAt) return;
+          const held = notification.id === 1 && cur.pending ? findOrder(cur, cur.pending.id) : undefined;
+          if (held) setFlow({ at: 'writ', order: held, seen: [held.id] });
+          else if (notification.id >= 1000) order();
+        }),
+      );
+    return () => removeEventListener('pointerdown', u, { capture: true });
+  }, []);
+
+  useEffect(() => scrollTo(0, 0), [tab, flow?.at]);
+
+  if (!s.signedAt) return <Onboarding s={s} onEnd={() => order()} />;
+
+  const finish = (o: Order, r: Result, last = true, daily = false) => {
+    const cur = get();
+    const known = findOrder(cur, o.id);
+    const custom = o.id.startsWith('my-') || !known;
+    const out = complete(cur, { id: o.id, law: o.law, text: custom ? o.t : undefined, note: r.note, img: r.img, daily }, new Date());
+    set(out.state);
+    if (last) setFlow({ at: 'done', order: o, entry: out.entry, before: cur.bars, bent: out.bent, released: out.released });
+  };
+  const home = () => {
+    setFlow(null);
+    setTab('home');
+  };
+
+  if (flow?.at === 'writ') {
+    const { order: o, seen, daily } = flow;
+    return (
+      <Writ
+        key={o.id}
+        s={s}
+        order={o}
+        round={seen.length - 1}
+        view={view}
+        daily={daily}
+        onAccept={() => setFlow({ at: 'exec', order: o, daily })}
+        onAppeal={() => order(seen)}
+        onDefer={(min) => {
+          const due = Date.now() + min * 60_000;
+          patch({ pending: { id: o.id, due } });
+          void notifyPending(new Date(due));
+          home();
+        }}
+        onRefuse={(ban) => {
+          set((x) => ({ ...x, banned: ban ? [...x.banned, o.id] : x.banned, pending: x.pending?.id === o.id ? null : x.pending }));
+          home();
+        }}
+      />
+    );
+  }
+  if (flow?.at === 'exec') {
+    const { order: o, daily } = flow;
+    return <Exec t={o.t} how={o.how} x={o.x} bars={s.bars} view={view} onDone={(r) => finish(o, r, true, daily)} onQuit={home} />;
+  }
+  if (flow?.at === 'special') return <SpecialRun id={flow.id} s={s} ctx={ctxOf(s)} view={view} onEntry={finish} onQuit={() => setFlow(null)} />;
+  if (flow?.at === 'done')
+    return (
+      <DoneView
+        order={flow.order}
+        entry={flow.entry}
+        before={flow.before}
+        bent={flow.bent}
+        released={flow.released}
+        s={s}
+        view={view}
+        onMore={() => order()}
+        onHome={home}
+        onRelease={() => setFlow({ at: 'release' })}
+      />
+    );
+  if (flow?.at === 'release')
+    return (
+      <ReleaseView
+        s={s}
+        view={view}
+        onNext={() => {
+          if (get().bars.every((b) => b >= BAR_STAGES)) set((x) => release(x, new Date()));
+          home();
+        }}
+      />
+    );
+
+  return (
+    <div class="shell">
+      {tab === 'home' && (
+        <Home
+          s={s}
+          view={view}
+          onOrder={() => order()}
+          onDaily={() => {
+            const o = dailyOrder(new Date());
+            setFlow({ at: 'writ', order: o, seen: [o.id], daily: true });
+          }}
+          onPending={() => {
+            const o = s.pending && findOrder(s, s.pending.id);
+            if (o) setFlow({ at: 'writ', order: o, seen: [o.id] });
+          }}
+          onRelease={() => setFlow({ at: 'release' })}
+          onLaw={(l) => {
+            setFocus(l);
+            setTab('laws');
+          }}
+          onSettings={() => setSettings(true)}
+        />
+      )}
+      {tab === 'special' && <SpecialList onStart={(id) => setFlow({ at: 'special', id })} />}
+      {tab === 'record' && <Record s={s} onOrder={() => order()} />}
+      {tab === 'laws' && <Laws s={s} focus={focus} />}
+      <nav aria-label="主な画面">
+        {TABS.map((t) => (
+          <button
+            type="button"
+            key={t.id}
+            id={`tab-${t.id}`}
+            aria-current={tab === t.id ? 'page' : undefined}
+            onClick={() => {
+              setFocus(null);
+              setTab(t.id);
+            }}
+          >
+            <b aria-hidden="true">{t.mark}</b>
+            <span>{t.name}</span>
+          </button>
+        ))}
+      </nav>
+      {settings && <Settings s={s} onClose={() => setSettings(false)} />}
+    </div>
+  );
+}

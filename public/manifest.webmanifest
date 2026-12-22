@@ -1,0 +1,19 @@
+{
+  "name": "自由の刑",
+  "short_name": "自由の刑",
+  "description": "いま、この場でできる命令が出ます。あなたは従うだけ。",
+  "lang": "ja",
+  "id": "./",
+  "start_url": "./",
+  "scope": "./",
+  "display": "standalone",
+  "orientation": "portrait",
+  "background_color": "#1d2027",
+  "theme_color": "#1d2027",
+  "categories": ["lifestyle", "health", "entertainment"],
+  "icons": [
+    { "src": "icons/icon-192.png", "sizes": "192x192", "type": "image/png" },
+    { "src": "icons/icon-512.png", "sizes": "512x512", "type": "image/png" },
+    { "src": "icons/maskable-512.png", "sizes": "512x512", "type": "image/png", "purpose": "maskable" }
+  ]
+}

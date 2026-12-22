@@ -1,0 +1,27 @@
+{
+  "appId": "app.jiyunokei",
+  "appName": "自由の刑",
+  "webDir": "dist",
+  "backgroundColor": "#1d2027",
+  "loggingBehavior": "debug",
+  "ios": {
+    "contentInset": "never"
+  },
+  "plugins": {
+    "SplashScreen": {
+      "launchAutoHide": false,
+      "backgroundColor": "#1d2027",
+      "showSpinner": false
+    },
+    "LocalNotifications": {
+      "smallIcon": "ic_stat_seal",
+      "iconColor": "#D7301F"
+    }
+  },
+  "android": {
+    "minWebViewVersion": 111
+  },
+  "server": {
+    "errorPath": "unsupported.html"
+  }
+}

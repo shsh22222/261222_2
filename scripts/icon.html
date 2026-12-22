@@ -1,0 +1,17 @@
+<!doctype html><meta charset="utf-8"><style>body{margin:0;background:transparent}svg{display:block}</style>
+<svg id="s" viewBox="0 0 1024 1024" width="1024" height="1024">
+  <defs>
+    <linearGradient id="g" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#1b6fd2"/><stop offset=".62" stop-color="#63b3f3"/><stop offset="1" stop-color="#d3eeff"/></linearGradient>
+  </defs>
+  <g id="bg"><rect x="-512" y="-512" width="2048" height="2048" fill="#1b6fd2"/><rect x="-512" y="0" width="2048" height="1536" fill="url(#g)"/>
+    <path d="M-512 830 L0 800 Q260 690 540 790 T1024 740 L1536 760 V1536 H-512Z" fill="#8fbf6c"/><path d="M-512 880 L0 900 Q300 800 620 890 T1024 860 L1536 900 V1536 H-512Z" fill="#5a9f45"/></g>
+  <g id="fg">
+    <circle cx="512" cy="470" r="150" fill="#d7301f"/>
+    <g id="bars" fill="none"></g>
+  </g>
+</svg>
+<script>
+const b=[];for(const [x,d] of [[118,-26],[338,-205],[686,205],[906,26]]) for(const [w,c,o] of [[92,'#1d2027',0],[52,'#3a3f4b',-13],[13,'#7a8294',-24]])
+ b.push(`<path stroke="${c}" stroke-width="${w}" d="M${x+o} -560V-40C${x+o} 200 ${x+d+o} 250 ${x+d+o} 512S${x+o} 824 ${x+o} 1064V1560"/>`);
+document.getElementById('bars').innerHTML=b.join('');
+</script>
