@@ -6,7 +6,7 @@ import { _android as android, expect } from '@playwright/test';
 
 const ID = 'app.jiyunokei';
 const APK = 'android/app/build/outputs/apk/debug/app-debug.apk';
-const adb = (...a) => execFileSync('adb', a, { encoding: 'utf8', maxBuffer: 1 << 26 });
+const adb = (...a) => execFileSync('adb', a, { encoding: 'utf8', maxBuffer: 1 << 26, timeout: 60_000 });
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 mkdirSync('smoke', { recursive: true });
 
@@ -26,7 +26,7 @@ const launch = async () => {
   page = await (await device.webView({ pkg: ID })).page();
   await page.waitForSelector('main', { timeout: 30_000 });
 };
-const shot = (n) => writeFileSync(`smoke/${n}.png`, execFileSync('adb', ['exec-out', 'screencap', '-p'], { maxBuffer: 1 << 26 }));
+const shot = (n) => writeFileSync(`smoke/${n}.png`, execFileSync('adb', ['exec-out', 'screencap', '-p'], { maxBuffer: 1 << 26, timeout: 60_000 }));
 const back = () => adb('shell', 'input', 'keyevent', 'KEYCODE_BACK');
 const reserved = () => page.evaluate(async () => (await globalThis.Capacitor.Plugins.LocalNotifications.getPending()).notifications.map((n) => n.id));
 /** 予約したときに、端末の設定画面などへ飛ばされていないこと */
