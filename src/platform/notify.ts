@@ -7,7 +7,7 @@ const RAID_BASE = 1000;
 const PENDING_ID = 1;
 const TIMER_ID = 2;
 
-// プラグイン本体を非同期関数から返すと、JSが .then を持つものとみなして固まる。必ずモジュールごと返す
+// プラグイン本体を await すると、.then を持つものとみなされて固まる。必ずモジュールごと受け取る
 const plugin = () => import('@capacitor/local-notifications');
 
 export async function askNotify(): Promise<boolean> {
