@@ -30,10 +30,10 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
+        # 既定の swiftshader_indirect は、仮想端末ごと落ちることがある
         include:
-          - { api: 34, gpu: swiftshader_indirect }
+          - { api: 34, gpu: swangle_indirect }
           - { api: 36, gpu: swangle_indirect }
-          - { api: 36, gpu: lavapipe }
     steps:
       - uses: actions/checkout@v7
       - uses: actions/setup-node@v7

@@ -21,6 +21,7 @@ const [device] = await android.devices({ omitDriverInstall: true });
 let page;
 const launch = async () => {
   adb('shell', 'am', 'start', '-W', '-n', `${ID}/.MainActivity`);
+  await sleep(5000); // 最初の空ページにつながると、本物の画面が見えないままになる
   page = await (await device.webView({ pkg: ID })).page();
   await page.waitForSelector('main', { timeout: 30_000 });
 };
