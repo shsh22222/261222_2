@@ -17,23 +17,40 @@ adb('install', '-r', APK);
 for (const p of ['POST_NOTIFICATIONS', 'RECORD_AUDIO']) adb('shell', 'pm', 'grant', ID, `android.permission.${p}`);
 adb('logcat', '-c');
 
-const [device] = await android.devices({ omitDriverInstall: true });
+/** 止まったときに、どこで止まったかを名指しする */
+const within = (sec, what, p) => Promise.race([p, sleep(sec * 1000).then(() => Promise.reject(new Error(`${what}が${sec}秒たっても返らない`)))]);
+let device;
 let page;
+const attach = async () => {
+  // 前の起動でつないだ相手を引きずらないよう、毎回つなぎ直す
+  if (device) await within(10, '切断', device.close()).catch(() => {});
+  [device] = await within(20, '端末への接続', android.devices({ omitDriverInstall: true }));
+  const view = await within(30, 'WebViewの検出', device.webView({ pkg: ID }));
+  page = await within(20, 'WebViewへの接続', view.page());
+  await page.waitForSelector('main', { timeout: 20_000 });
+};
 const launch = async () => {
   const r = adb('shell', 'am', 'start', '-W', '-n', `${ID}/.MainActivity`);
   if (!/Status: ok/.test(r)) console.log('  起動の返事', r.replace(/\s+/g, ' '));
   await sleep(5000); // 最初の空ページにつながると、本物の画面が見えないままになる
-  page = await (await device.webView({ pkg: ID })).page();
-  await page.waitForSelector('main', { timeout: 30_000 });
+  for (let i = 1; ; i++) {
+    try {
+      return await attach();
+    } catch (e) {
+      // アプリが前面で動いているのに検査側だけがつながらないときは、つなぎ直す
+      if (i === 3 || !front().includes(ID)) throw e;
+      console.log(`  つなぎ直し ${i}：${String(e.message).split('\n')[0]}`);
+    }
+  }
 };
+const front = () => adb('shell', 'dumpsys', 'activity', 'activities').match(/ResumedActivity.*/)?.[0] ?? '';
 const shot = (n) => writeFileSync(`smoke/${n}.png`, execFileSync('adb', ['exec-out', 'screencap', '-p'], { maxBuffer: 1 << 26, timeout: 60_000 }));
 const back = () => adb('shell', 'input', 'keyevent', 'KEYCODE_BACK');
-const reserved = () => page.evaluate(async () => (await globalThis.Capacitor.Plugins.LocalNotifications.getPending()).notifications.map((n) => n.id));
+const reserved = () => within(15, '予約の一覧', page.evaluate(async () => (await globalThis.Capacitor.Plugins.LocalNotifications.getPending()).notifications.map((n) => n.id)));
 /** 予約したときに、端末の設定画面などへ飛ばされていないこと */
 const stays = async () => {
   await sleep(1500);
-  const front = adb('shell', 'dumpsys', 'activity', 'activities').match(/ResumedActivity.*/)?.[0] ?? '';
-  if (!front.includes(ID)) throw new Error(`アプリの外へ出た：${front}`);
+  if (!front().includes(ID)) throw new Error(`アプリの外へ出た：${front()}`);
 };
 const step = async (name, f) => {
   try {
@@ -139,5 +156,4 @@ if (bad.length) {
   throw new Error('端末の記録にエラーがあります');
 }
 console.log('端末の記録にエラーなし');
-await device.close();
 process.exit(0);
