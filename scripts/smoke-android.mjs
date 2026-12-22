@@ -20,7 +20,8 @@ adb('logcat', '-c');
 const [device] = await android.devices({ omitDriverInstall: true });
 let page;
 const launch = async () => {
-  adb('shell', 'am', 'start', '-W', '-n', `${ID}/.MainActivity`);
+  const r = adb('shell', 'am', 'start', '-W', '-n', `${ID}/.MainActivity`);
+  if (!/Status: ok/.test(r)) console.log('  起動の返事', r.replace(/\s+/g, ' '));
   await sleep(5000); // 最初の空ページにつながると、本物の画面が見えないままになる
   page = await (await device.webView({ pkg: ID })).page();
   await page.waitForSelector('main', { timeout: 30_000 });
@@ -42,7 +43,10 @@ const step = async (name, f) => {
     console.log('✘', name, String(e.message ?? e).slice(0, 600));
     try {
       shot('failed');
-      writeFileSync('smoke/logcat.txt', adb('logcat', '-d'));
+      const log = adb('logcat', '-d');
+      writeFileSync('smoke/logcat.txt', log);
+      const near = log.split('\n').filter((l) => /AndroidRuntime|FATAL|ANR in|has died|Force stopping|lowmemorykiller|START u0|Displayed/.test(l) || (l.includes(ID) && /ActivityManager|ActivityTaskManager/.test(l)));
+      console.log(near.slice(-40).join('\n'));
     } catch {
       console.log('  端末との接続が切れました');
     }
@@ -105,13 +109,16 @@ await step('端末の戻るボタンで、アプリを終えずに設定が閉�
   await expect(page.locator('dialog')).toHaveCount(0);
   await expect(page.locator('main.home')).toBeVisible();
 });
-await step('強制終了しても、猶予と設定が残っている', async () => {
-  await sleep(800);
-  adb('shell', 'am', 'force-stop', ID);
-  await sleep(1500);
-  await launch();
-  await expect(page.locator('#pending')).toBeVisible();
-  expect((await reserved()).filter((n) => n >= 1000).length).toBeGreaterThan(3);
+await step('強制終了と再起動を五回くり返しても、猶予と設定が残っている', async () => {
+  for (let i = 1; i <= 5; i++) {
+    await sleep(800);
+    adb('shell', 'am', 'force-stop', ID);
+    await sleep(1500);
+    await launch();
+    await expect(page.locator('#pending')).toBeVisible();
+    expect((await reserved()).filter((n) => n >= 1000).length).toBeGreaterThan(3);
+    console.log(`  ${i}回目 問題なし`);
+  }
 });
 await step('猶予していた命令を受けて、執行の画面に進む', async () => {
   await page.click('#pending');
