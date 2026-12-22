@@ -1,0 +1,118 @@
+// Androidの仮想端末（または開発者モードの実機）で、APKを最初から操作して確かめる。
+// 使い方: 端末を adb につなぎ、node scripts/smoke-android.mjs
+import { execFileSync } from 'node:child_process';
+import { mkdirSync, writeFileSync } from 'node:fs';
+import { _android as android, expect } from '@playwright/test';
+
+const ID = 'app.jiyunokei';
+const APK = 'android/app/build/outputs/apk/debug/app-debug.apk';
+const adb = (...a) => execFileSync('adb', a, { encoding: 'utf8', maxBuffer: 1 << 26 });
+const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
+mkdirSync('smoke', { recursive: true });
+
+adb('install', '-r', APK);
+for (const p of ['POST_NOTIFICATIONS', 'RECORD_AUDIO']) adb('shell', 'pm', 'grant', ID, `android.permission.${p}`);
+adb('logcat', '-c');
+
+const [device] = await android.devices({ omitDriverInstall: true });
+let page;
+const launch = async () => {
+  adb('shell', 'am', 'start', '-W', '-n', `${ID}/.MainActivity`);
+  page = await (await device.webView({ pkg: ID })).page();
+  await page.waitForSelector('main', { timeout: 30_000 });
+};
+const shot = (n) => writeFileSync(`smoke/${n}.png`, execFileSync('adb', ['exec-out', 'screencap', '-p'], { maxBuffer: 1 << 26 }));
+const back = () => adb('shell', 'input', 'keyevent', 'KEYCODE_BACK');
+const reserved = () => page.evaluate(async () => (await globalThis.Capacitor.Plugins.LocalNotifications.getPending()).notifications.map((n) => n.id));
+const step = async (name, f) => {
+  try {
+    await f();
+    console.log('✓', name);
+  } catch (e) {
+    console.log('✘', name);
+    shot('failed');
+    writeFileSync('smoke/logcat.txt', adb('logcat', '-d'));
+    throw e;
+  }
+};
+
+await step('起動して、出頭の画面が出る', async () => {
+  await launch();
+  await sleep(2500);
+  shot('1-launch');
+  const top = await page.evaluate(() => {
+    const e = document.createElement('i');
+    e.style.cssText = 'position:fixed;height:var(--top)';
+    document.body.append(e);
+    const h = e.offsetHeight;
+    e.remove();
+    return { h, ua: navigator.userAgent.match(/Chrome\/\d+/)?.[0], w: innerWidth, ih: innerHeight };
+  });
+  console.log('  表示領域', JSON.stringify(top));
+});
+await step('罪状、供述、署名を経て、最初の令状が届く', async () => {
+  await page.click('#appear');
+  shot('2-crimes');
+  await page.click('#crime-kan', { force: true });
+  await page.click('#next');
+  await page.click('#next');
+  await page.evaluate(() => {
+    const pad = document.querySelector('.pad svg');
+    const r = pad.getBoundingClientRect();
+    const ev = (t, x, y) => pad.dispatchEvent(new PointerEvent(t, { bubbles: true, pointerId: 1, isPrimary: true, clientX: r.x + x, clientY: r.y + y, buttons: 1 }));
+    ev('pointerdown', 30, 30);
+    for (let i = 1; i < 10; i++) ev('pointermove', 30 + i * 14, 30 + i * 6);
+    ev('pointerup', 170, 90);
+  });
+  await page.click('#next');
+  await page.click('#first');
+  await expect(page.locator('main.writ')).toBeVisible();
+  await sleep(1200);
+  shot('3-writ');
+});
+await step('執行猶予にすると、端末に通知が一件予約される', async () => {
+  await page.click('#defer');
+  await page.locator('dialog button', { hasText: '分' }).first().click();
+  await expect(page.locator('main.home')).toBeVisible();
+  await expect.poll(reserved).toContain(1);
+  await sleep(1000);
+  shot('4-home');
+});
+await step('抜き打ち執行を有効にすると、一週間分が予約される', async () => {
+  await page.click('#settings');
+  await page.click('#s-raid', { force: true });
+  await expect.poll(async () => (await reserved()).filter((n) => n >= 1000).length).toBeGreaterThan(3);
+  shot('5-settings');
+});
+await step('端末の戻るボタンで、アプリを終えずに設定が閉じる', async () => {
+  back();
+  await expect(page.locator('dialog')).toHaveCount(0);
+  await expect(page.locator('main.home')).toBeVisible();
+});
+await step('強制終了しても、猶予と設定が残っている', async () => {
+  await sleep(800);
+  adb('shell', 'am', 'force-stop', ID);
+  await sleep(1500);
+  await launch();
+  await expect(page.locator('#pending')).toBeVisible();
+  expect((await reserved()).filter((n) => n >= 1000).length).toBeGreaterThan(3);
+});
+await step('命令を受けて執行し、鉄格子が曲がる', async () => {
+  await page.click('#pending');
+  await page.locator('#thumb').focus();
+  await page.keyboard.press('Enter');
+  await expect(page.locator('main.exec')).toBeVisible();
+  await sleep(600);
+  shot('6-exec');
+});
+
+const log = adb('logcat', '-d');
+writeFileSync('smoke/logcat.txt', log);
+const bad = log.split('\n').filter((l) => /FATAL EXCEPTION|E Capacitor\/Console|E Capacitor:/.test(l));
+if (bad.length) {
+  console.log(bad.slice(0, 20).join('\n'));
+  throw new Error('端末の記録にエラーがあります');
+}
+console.log('端末の記録にエラーなし');
+await device.close();
+process.exit(0);

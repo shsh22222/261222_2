@@ -7,11 +7,12 @@ const RAID_BASE = 1000;
 const PENDING_ID = 1;
 const TIMER_ID = 2;
 
-const plugin = () => import('@capacitor/local-notifications').then((m) => m.LocalNotifications);
+// プラグイン本体を非同期関数から返すと、JSが .then を持つものとみなして固まる。必ずモジュールごと返す
+const plugin = () => import('@capacitor/local-notifications');
 
 export async function askNotify(): Promise<boolean> {
   if (!canNotify) return false;
-  const N = await plugin();
+  const { LocalNotifications: N } = await plugin();
   return (await N.requestPermissions()).display === 'granted';
 }
 
@@ -25,7 +26,7 @@ const raidLines = [
 /** 起動のたびに、先一週間分を組み直す。 */
 export async function scheduleRaids(s: State) {
   if (!canNotify) return;
-  const N = await plugin();
+  const { LocalNotifications: N } = await plugin();
   const { notifications } = await N.getPending();
   const old = notifications.filter((n) => n.id >= RAID_BASE);
   if (old.length) await N.cancel({ notifications: old.map(({ id }) => ({ id })) });
@@ -44,7 +45,7 @@ export async function scheduleRaids(s: State) {
 
 async function one(id: number, at: Date | null, body: string) {
   if (!canNotify) return;
-  const N = await plugin();
+  const { LocalNotifications: N } = await plugin();
   await N.cancel({ notifications: [{ id }] });
   if (!at || (await N.checkPermissions()).display !== 'granted') return;
   await N.schedule({ notifications: [{ id, title: '自由の刑', body, schedule: { at, allowWhileIdle: true } }] });
