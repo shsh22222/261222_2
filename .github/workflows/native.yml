@@ -5,9 +5,6 @@ on:
   workflow_dispatch:
 permissions:
   contents: read
-concurrency:
-  group: native-${{ github.ref }}
-  cancel-in-progress: true
 jobs:
   android:
     runs-on: ubuntu-latest
@@ -33,7 +30,8 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        api: [34, 35]
+        # 35の仮想端末は途中で本体ごと落ちるため、前後の版で確かめる
+        api: [34, 36]
     steps:
       - uses: actions/checkout@v7
       - uses: actions/setup-node@v7
