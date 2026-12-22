@@ -10,6 +10,9 @@ const adb = (...a) => execFileSync('adb', a, { encoding: 'utf8', maxBuffer: 1 <<
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 mkdirSync('smoke', { recursive: true });
 
+// 仮想端末のホーム画面などが固まったときの警告が、上にかぶさって操作を奪わないようにする
+adb('shell', 'settings', 'put', 'global', 'hide_error_dialogs', '1');
+adb('shell', 'am', 'broadcast', '-a', 'android.intent.action.CLOSE_SYSTEM_DIALOGS');
 adb('install', '-r', APK);
 for (const p of ['POST_NOTIFICATIONS', 'RECORD_AUDIO']) adb('shell', 'pm', 'grant', ID, `android.permission.${p}`);
 adb('logcat', '-c');
