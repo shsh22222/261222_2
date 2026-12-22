@@ -6,6 +6,8 @@ export const canNotify = Capacitor.isNativePlatform();
 const RAID_BASE = 1000;
 const PENDING_ID = 1;
 const TIMER_ID = 2;
+/** 既定のままだと、予約のたびにAndroidの設定画面へ飛ばされる。数分のずれは許す */
+const loose = { isExactNotification: false };
 
 // プラグイン本体を await すると、.then を持つものとみなされて固まる。必ずモジュールごと受け取る
 const plugin = () => import('@capacitor/local-notifications');
@@ -39,6 +41,7 @@ export async function scheduleRaids(s: State) {
       title: '自由の刑',
       body: raidLines[Math.floor(Math.random() * raidLines.length)],
       schedule: { at, allowWhileIdle: true },
+      ...loose,
     })),
   });
 }
@@ -48,7 +51,7 @@ async function one(id: number, at: Date | null, body: string) {
   const { LocalNotifications: N } = await plugin();
   await N.cancel({ notifications: [{ id }] });
   if (!at || (await N.checkPermissions()).display !== 'granted') return;
-  await N.schedule({ notifications: [{ id, title: '自由の刑', body, schedule: { at, allowWhileIdle: true } }] });
+  await N.schedule({ notifications: [{ id, title: '自由の刑', body, schedule: { at, allowWhileIdle: true }, ...loose }] });
 }
 export const notifyPending = (at: Date | null) => one(PENDING_ID, at, '執行猶予が終わりました。命令があなたを待っています。');
 export const notifyTimer = (at: Date | null) => one(TIMER_ID, at, '時間です。執行が完了しました。');

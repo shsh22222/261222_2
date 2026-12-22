@@ -110,9 +110,10 @@ describe('縦書き', () => {
 
 describe('書体', () => {
   it('画面に出る字が、同梱した書体にすべて入っている', () => {
+    // コメントは画面に出ないので除く
     const has = new Set(readFileSync('src/fonts/chars.txt', 'utf8'));
     const walk = (d: string): string[] => readdirSync(d, { withFileTypes: true }).flatMap((f) => (f.isDirectory() ? walk(`${d}/${f.name}`) : /\.tsx?$/.test(f.name) ? [`${d}/${f.name}`] : []));
-    const miss = new Set(walk('src').flatMap((f) => [...readFileSync(f, 'utf8')]).filter((c) => c.trim() && !has.has(c)));
+    const miss = new Set(walk('src').flatMap((f) => [...readFileSync(f, 'utf8').replace(/\/\*[\s\S]*?\*\//g, '').replace(/(^|\s)\/\/.*$/gm, '')]).filter((c) => c.trim() && !has.has(c)));
     expect([...miss].join(''), '足りなければ scripts/fonts.py を実行し直す').toBe('');
   });
 });

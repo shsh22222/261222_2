@@ -13,6 +13,8 @@
         <item name="windowActionBar">false</item>
         <item name="windowNoTitle">true</item>
         <item name="android:background">@null</item>
+        <!-- 画面の端に見える帯。白い時刻表示が読めるよう、鉄格子と同じ色にする -->
+        <item name="android:windowBackground">@color/iron</item>
     </style>
 
 

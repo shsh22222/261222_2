@@ -24,14 +24,24 @@ const launch = async () => {
 const shot = (n) => writeFileSync(`smoke/${n}.png`, execFileSync('adb', ['exec-out', 'screencap', '-p'], { maxBuffer: 1 << 26 }));
 const back = () => adb('shell', 'input', 'keyevent', 'KEYCODE_BACK');
 const reserved = () => page.evaluate(async () => (await globalThis.Capacitor.Plugins.LocalNotifications.getPending()).notifications.map((n) => n.id));
+/** 予約したときに、端末の設定画面などへ飛ばされていないこと */
+const stays = async () => {
+  await sleep(1500);
+  const front = adb('shell', 'dumpsys', 'activity', 'activities').match(/ResumedActivity.*/)?.[0] ?? '';
+  if (!front.includes(ID)) throw new Error(`アプリの外へ出た：${front}`);
+};
 const step = async (name, f) => {
   try {
     await f();
     console.log('✓', name);
   } catch (e) {
-    console.log('✘', name);
-    shot('failed');
-    writeFileSync('smoke/logcat.txt', adb('logcat', '-d'));
+    console.log('✘', name, String(e.message ?? e).slice(0, 600));
+    try {
+      shot('failed');
+      writeFileSync('smoke/logcat.txt', adb('logcat', '-d'));
+    } catch {
+      console.log('  端末との接続が切れました');
+    }
     throw e;
   }
 };
@@ -52,6 +62,7 @@ await step('起動して、出頭の画面が出る', async () => {
 });
 await step('罪状、供述、署名を経て、最初の令状が届く', async () => {
   await page.click('#appear');
+  await sleep(800);
   shot('2-crimes');
   await page.click('#crime-kan', { force: true });
   await page.click('#next');
@@ -75,13 +86,14 @@ await step('執行猶予にすると、端末に通知が一件予約される',
   await page.locator('dialog button', { hasText: '分' }).first().click();
   await expect(page.locator('main.home')).toBeVisible();
   await expect.poll(reserved).toContain(1);
-  await sleep(1000);
+  await stays();
   shot('4-home');
 });
 await step('抜き打ち執行を有効にすると、一週間分が予約される', async () => {
   await page.click('#settings');
   await page.click('#s-raid', { force: true });
   await expect.poll(async () => (await reserved()).filter((n) => n >= 1000).length).toBeGreaterThan(3);
+  await stays();
   shot('5-settings');
 });
 await step('端末の戻るボタンで、アプリを終えずに設定が閉じる', async () => {
