@@ -30,8 +30,10 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        # 35の仮想端末は途中で本体ごと落ちるため、前後の版で確かめる
-        api: [34, 36]
+        include:
+          - { api: 34, gpu: swiftshader_indirect }
+          - { api: 36, gpu: swangle_indirect }
+          - { api: 36, gpu: lavapipe }
     steps:
       - uses: actions/checkout@v7
       - uses: actions/setup-node@v7
@@ -52,7 +54,7 @@ jobs:
           profile: pixel_7
           cores: 4
           ram-size: 4096M
-          emulator-options: -no-window -gpu swiftshader_indirect -noaudio -no-boot-anim -camera-back none
+          emulator-options: -no-window -gpu ${{ matrix.gpu }} -noaudio -no-boot-anim -camera-back none
           script: node scripts/smoke-android.mjs
       - if: failure()
         run: free -m; sudo dmesg | tail -25
@@ -60,7 +62,7 @@ jobs:
         run: node scripts/log-images.mjs
       - uses: actions/upload-artifact@v7
         if: always()
-        with: { name: "smoke-android-${{ matrix.api }}", path: smoke }
+        with: { name: "smoke-android-${{ matrix.api }}-${{ matrix.gpu }}", path: smoke }
   ios:
     runs-on: macos-latest
     timeout-minutes: 40
