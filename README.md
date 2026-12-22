@@ -17,6 +17,7 @@ npm run dev
 | `npm test` | 命令データと抽選の検査 |
 | `npm run test:e2e` | 画面を通した検査（先に build が必要） |
 | `npm run release:check` | 公開前の空欄と版番号の検査 |
+| `node scripts/smoke-android.mjs` | つないだAndroid端末で、APKを最初から操作して確かめる |
 | `node scripts/store.mjs` | ストア用の画像を作る |
 | `node scripts/icons.mjs` | アイコンと起動画面を作る |
 
