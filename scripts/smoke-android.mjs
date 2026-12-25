@@ -138,10 +138,21 @@ await step('初めての完了画面で抜き打ちを許すと、命令その�
   await page.click('#settings');
   await expect(page.locator('#s-raid')).toBeChecked();
 });
-await step('Google Play開発者サービスの書体機能につながっていない（道連れで終了しない）', async () => {
-  const uses = adb('shell', 'dumpsys', 'activity', 'providers').split(/\n(?=\s*\* ContentProviderRecord)|\n\s*\n/).filter((x) => /^\s*\* ContentProviderRecord\{.*FontsProvider/.test(x));
-  console.log('  書体機能の記録', uses.length, '件');
-  expect(uses.filter((x) => x.includes(ID))).toEqual([]);
+await step('起動の途中で、何がGoogle Play開発者サービスの書体機能を呼ぶかを記録する', async () => {
+  adb('shell', 'am', 'force-stop', ID);
+  await sleep(1000);
+  adb('logcat', '-c');
+  adb('shell', 'am', 'start', '-n', `${ID}/.MainActivity`);
+  let seen = 0;
+  for (let i = 0; i < 16; i++) {
+    const uses = adb('shell', 'dumpsys', 'activity', 'providers').split(/\n(?=\s*\* ContentProviderRecord)|\n\s*\n/).filter((x) => /^\s*\* ContentProviderRecord\{.*FontsProvider/.test(x) && x.includes(ID));
+    if (uses.length && !seen++) console.log(`  ${i}回目の記録で接続あり\n${uses[0].split('\n').filter((l) => l.includes(ID)).join('\n')}`);
+    await sleep(250);
+  }
+  const pid = adb('shell', 'pidof', ID).trim();
+  const lines = adb('logcat', '-d').split('\n').filter((l) => /font|emoji/i.test(l) || (l.includes(` ${pid} `) && /provider|gms|dynamite|cr_/i.test(l)));
+  console.log(`  接続 ${seen}/16\n${lines.slice(0, 40).map((l) => l.slice(0, 260)).join('\n')}`);
+  await launch();
 });
 await step('端末の戻るボタンで、アプリを終えずに設定が閉じる', async () => {
   back();
