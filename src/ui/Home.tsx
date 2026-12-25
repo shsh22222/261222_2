@@ -21,8 +21,14 @@ export function Home(p: { s: State; view: number; onOrder: () => void; onDaily: 
   const [sheet, setSheet] = useState(false);
   const [now, setNow] = useState(() => new Date());
   useEffect(() => {
-    const t = setInterval(() => setNow(new Date()), 20_000);
-    return () => clearInterval(t);
+    const f = () => setNow(new Date());
+    const t = setInterval(f, 20_000);
+    // 裏から戻ったとき、届いた差戻審や猶予明けをすぐ見せる
+    document.addEventListener('visibilitychange', f);
+    return () => {
+      clearInterval(t);
+      document.removeEventListener('visibilitychange', f);
+    };
   }, []);
   const free = s.bars.every((b) => b >= BAR_STAGES);
   const daily = dailyOrder(now);

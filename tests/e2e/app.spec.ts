@@ -320,6 +320,14 @@ test('三日の猶予を言い渡すと、三日後に自分の言葉が令状�
   await expect(page.locator('main.remand')).toBeVisible();
 });
 
+test('裏から戻ると、届いていた差戻審がすぐホームに出る', async ({ page }) => {
+  await open(page, seeded({ ...RETURNED, remands: [{ ...RETURNED.remands[0], due: Date.parse('2026-06-10T15:00:00+09:00') }] }));
+  await expect(page.locator('#remand')).toHaveCount(0);
+  await page.clock.setSystemTime(new Date('2026-06-10T15:01:00+09:00'));
+  await page.evaluate(() => document.dispatchEvent(new Event('visibilitychange')));
+  await expect(page.locator('#remand')).toBeVisible();
+});
+
 test('差戻審に従うと鉄格子が一撃で折れ、記録に発令日が残る', async ({ page }) => {
   await open(page, seeded(RETURNED));
   await page.click('#remand');

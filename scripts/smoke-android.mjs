@@ -233,7 +233,8 @@ await step('期日に通知が実際に届き、触れると差戻審が開く',
   const [x1, y1, x2, y2] = at.slice(1).map(Number);
   adb('shell', 'input', 'tap', String((x1 + x2) >> 1), String((y1 + y2) >> 1));
   await expect(page.locator('main.remand')).toContainText('この命令を出したのは、あなたである。', { timeout: 20_000 });
-  await sleep(1200);
+  await sleep(8000); // 裏から戻った直後は、仮想端末の描画が追いつかない
+  await expect(page.locator('main.remand')).toBeVisible();
   shot('9-remand');
 });
 
