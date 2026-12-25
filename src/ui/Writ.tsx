@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState } from 'preact/hooks';
-import { lawInfo, type Order } from '../content/orders';
-import { appealsOf, autoConfirmOf, caseNo, kanjiDate, roughly, type State } from '../engine';
+import { lawInfo, plain, type Order } from '../content/orders';
+import { findOrder, appealsOf, autoConfirmOf, caseNo, kanjiDate, roughly, type State } from '../engine';
 import { buzz, play } from '../platform/feel';
 import { Btn, Seal, Sheet, Tate } from './bits';
 import { Scene } from './Scene';
@@ -21,6 +21,7 @@ function Thumb({ onDone }: { onDone: () => void }) {
   const [hint, setHint] = useState(false);
   const raf = useRef(0);
   const fired = useRef(false);
+  const after = useRef(0);
   const stop = () => {
     cancelAnimationFrame(raf.current);
     if (!fired.current) {
@@ -36,7 +37,7 @@ function Thumb({ onDone }: { onDone: () => void }) {
     setP(1);
     play('stamp');
     buzz('heavy');
-    setTimeout(onDone, 260);
+    after.current = window.setTimeout(onDone, 260);
   };
   const start = () => {
     if (fired.current) return;
@@ -50,7 +51,13 @@ function Thumb({ onDone }: { onDone: () => void }) {
     };
     raf.current = requestAnimationFrame(loop);
   };
-  useEffect(() => () => cancelAnimationFrame(raf.current), []);
+  useEffect(
+    () => () => {
+      cancelAnimationFrame(raf.current);
+      clearTimeout(after.current);
+    },
+    [],
+  );
   return (
     <div class="thumb">
       <button
@@ -109,6 +116,7 @@ export function Writ({ s, order, round, view, daily, onAccept, onAppeal, onDefer
   const [sec, setSec] = useState(limit);
   const now = useRef(new Date());
   const law = lawInfo[order.law];
+  const held = s.pending && s.pending.id !== order.id ? findOrder(s, s.pending.id) : undefined;
 
   useEffect(() => {
     play('paper');
@@ -188,6 +196,7 @@ export function Writ({ s, order, round, view, daily, onAccept, onAppeal, onDefer
       {sheet === 'defer' && (
         <Sheet title="執行猶予" onClose={() => setSheet('')}>
           <p>猶予が明けると、同じ命令がホームに戻ります。</p>
+          {held && <p class="tip">猶予できるのは一件までです。いま猶予中の「{plain(held.t)}」は取り消されます。</p>}
           <div class="stack">
             {[
               [10, '10分後'],

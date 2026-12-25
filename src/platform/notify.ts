@@ -1,4 +1,5 @@
 import { Capacitor } from '@capacitor/core';
+import { orderById, plain, RAID_IDS } from '../content/orders';
 import { raidTimes, type State } from '../engine';
 
 /** 通知はネイティブ版だけの機能。すべて端末内で予約し、サーバーは使わない。 */
@@ -18,12 +19,12 @@ export async function askNotify(): Promise<boolean> {
   return (await N.requestPermissions()).display === 'granted';
 }
 
-const raidLines = [
-  '抜き打ち執行。いま、この瞬間の命令が出ました。',
-  '自由裁判所より。手を止めて、命令を受けてください。',
-  '窓の外は、まだあなたのものです。命令が一件。',
-  '執行の時刻です。所要、一分。',
-];
+/** 通知の文面そのものが命令。開かなくても、読んだ瞬間に従える。 */
+export function raidOrders(s: State, n: number) {
+  const left = RAID_IDS.filter((id) => !s.banned.includes(id));
+  const list = (left.length ? left : RAID_IDS).map((id) => ({ id, k: Math.random() })).sort((a, b) => a.k - b.k);
+  return Array.from({ length: n }, (_, i) => orderById.get(list[i % list.length].id)!);
+}
 
 /** 起動のたびに、先一週間分を組み直す。 */
 export async function scheduleRaids(s: State) {
@@ -35,11 +36,13 @@ export async function scheduleRaids(s: State) {
   if (!s.raid.on) return;
   const times = raidTimes(s.raid, new Date(), 7);
   if (!times.length) return;
+  const list = raidOrders(s, times.length);
   await N.schedule({
     notifications: times.map((at, i) => ({
       id: RAID_BASE + i,
-      title: '自由の刑',
-      body: raidLines[Math.floor(Math.random() * raidLines.length)],
+      title: '抜き打ち執行',
+      body: plain(list[i].t),
+      extra: { order: list[i].id },
       schedule: { at, allowWhileIdle: true },
       ...loose,
     })),

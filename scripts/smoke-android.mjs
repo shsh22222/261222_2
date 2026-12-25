@@ -114,12 +114,29 @@ await step('執行猶予にすると、端末に通知が一件予約される',
   await stays();
   shot('4-home');
 });
-await step('抜き打ち執行を有効にすると、一週間分が予約される', async () => {
-  await page.click('#settings');
-  await page.click('#s-raid', { force: true });
+await step('初めての完了画面で抜き打ちを許すと、命令そのものが一週間分予約される', async () => {
+  await page.click('#daily');
+  await page.locator('#thumb').focus();
+  await page.keyboard.press('Enter');
+  await expect(page.locator('main.exec')).toBeVisible();
+  // 日替わりなので、どの執行方法でも終えられるようにする
+  for (const id of ['#start', '#all', '#early', '#coin']) if (await page.locator(id).count()) await page.click(id);
+  await sleep(2500);
+  for (const t of ['書かずに、頭の中で済ませた', 'もう済んだ', '紙に描いた', '執行した', '受け入れた', '撮らずに、よく見た', '全部済んだ']) {
+    const b = page.getByRole('button', { name: t });
+    if (!(await page.locator('main.done').count()) && (await b.count())) await b.first().click();
+  }
+  await expect(page.locator('main.done')).toBeVisible();
+  await page.click('#allow-raid');
   await expect.poll(async () => (await reserved()).filter((n) => n >= 1000).length).toBeGreaterThan(3);
   await stays();
-  shot('5-settings');
+  shot('5-raid');
+  const body = await page.evaluate(async () => (await globalThis.Capacitor.Plugins.LocalNotifications.getPending()).notifications.find((n) => n.id >= 1000).body);
+  console.log('  通知の文面', body);
+  expect(body).toMatch(/[ぁ-ん].*。$/);
+  await page.click('#home');
+  await page.click('#settings');
+  await expect(page.locator('#s-raid')).toBeChecked();
 });
 await step('端末の戻るボタンで、アプリを終えずに設定が閉じる', async () => {
   back();

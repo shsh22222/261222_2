@@ -1,6 +1,6 @@
 import { readdirSync, readFileSync } from 'node:fs';
 import { describe, expect, it } from 'vitest';
-import { LAWS, orders, PLACES, plain, type Exec } from '../../src/content/orders';
+import { LAWS, orders, PLACES, plain, RAID_IDS, type Exec } from '../../src/content/orders';
 import { bodySteps, confessStep, deriveEnd, deriveSteps, partySteps, specials } from '../../src/content/special';
 import { theories } from '../../src/content/theories';
 import { dailyOrder, eligible, type Ctx } from '../../src/engine';
@@ -46,6 +46,21 @@ describe('命令集', () => {
 
   it('外を歩き回る命令は、明るいうちに限る', () => {
     for (const o of orders.filter((o) => o.at === 'o' && o.m === 10)) expect(o.day, o.id).toBe(true);
+  });
+
+  it('抜き打ち執行の命令は、どこでも、すぐ、読むだけで従える', () => {
+    for (const id of RAID_IDS) {
+      const o = orders.find((x) => x.id === id)!;
+      expect(o, id).toBeDefined();
+      expect([o.at, o.m, o.c], id).toEqual(['hwor', 1, 1]);
+      expect(o.loud || o.hard || o.day || o.call, id).toBeFalsy();
+      expect(['done', 'timer', 'hold'], id).toContain(o.x.k);
+      expect(o.t, id).not.toContain('目を閉じ');
+    }
+  });
+
+  it('控訴できない場面があるので、要領で控訴を勧めない', () => {
+    for (const o of orders) expect(o.how, o.id).not.toContain('控訴');
   });
 
   it('声を出す執行には、声の印が付いている', () => {

@@ -16,7 +16,7 @@ function waits(due: number, now: number) {
   return m <= 0 ? '猶予が明けました' : m < 60 ? `あと${m}分` : `あと${Math.floor(m / 60)}時間${m % 60 ? `${m % 60}分` : ''}`;
 }
 
-export function Home(p: { s: State; view: number; onOrder: () => void; onDaily: () => void; onPending: () => void; onRelease: () => void; onLaw: (l: Law) => void; onSettings: () => void }) {
+export function Home(p: { s: State; view: number; onOrder: () => void; onDaily: () => void; onPending: () => void; onActive: () => void; onRelease: () => void; onLaw: (l: Law) => void; onSettings: () => void }) {
   const { s } = p;
   const [sheet, setSheet] = useState(false);
   const [now, setNow] = useState(() => new Date());
@@ -27,7 +27,9 @@ export function Home(p: { s: State; view: number; onOrder: () => void; onDaily: 
   const free = s.bars.every((b) => b >= BAR_STAGES);
   const daily = dailyOrder(now);
   const dailyDone = s.dailyDone === dayKey(now);
-  const pending = s.pending && findOrder(s, s.pending.id);
+  const banned = s.banned.includes(daily.id);
+  const active = s.active && findOrder(s, s.active.id);
+  const pending = s.pending && s.pending.id !== s.active?.id && findOrder(s, s.pending.id);
   const place = PLACES.find((x) => x.id === s.place)!;
   return (
     <main class="home">
@@ -78,14 +80,20 @@ export function Home(p: { s: State; view: number; onOrder: () => void; onDaily: 
           </button>
         )}
         <div class="rows">
+          {active && (
+            <button type="button" class="line" id="active" onClick={p.onActive}>
+              <small class="hot">執行の途中です・続きから</small>
+              <span>{plain(active.t)}</span>
+            </button>
+          )}
           {pending && s.pending && (
             <button type="button" class="line" id="pending" onClick={p.onPending}>
               <small class={s.pending.due <= now.getTime() ? 'hot' : ''}>執行猶予・{waits(s.pending.due, now.getTime())}</small>
               <span>{plain(pending.t)}</span>
             </button>
           )}
-          <button type="button" class="line" id="daily" disabled={dailyDone} onClick={p.onDaily}>
-            <small>本日の全国一斉命令{dailyDone && '・執行済'}</small>
+          <button type="button" class="line" id="daily" disabled={dailyDone || banned} onClick={p.onDaily}>
+            <small>本日の全国一斉命令{dailyDone ? '・執行済' : banned && '・免除'}</small>
             <span>{plain(daily.t)}</span>
           </button>
         </div>

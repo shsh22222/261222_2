@@ -3,6 +3,7 @@ import { lawInfo, type Order } from '../content/orders';
 import { GRADE_LABEL, theory } from '../content/theories';
 import { LEGISLATE_AT, type Entry, type Felt, type State } from '../engine';
 import { buzz, play } from '../platform/feel';
+import { askNotify, canNotify, scheduleRaids } from '../platform/notify';
 import { get, set } from '../store';
 import { Btn, Stamp } from './bits';
 import { CardSheet } from './Card';
@@ -18,10 +19,24 @@ export function rate(n: number, felt: Felt) {
   set((s) => ({ ...s, log: s.log.map((e) => (e.n === n ? { ...e, felt } : e)) }));
 }
 
-export function DoneView(p: { order: Order; entry: Entry; before: number[]; s: State; bent: number; released: boolean; view: number; onMore: () => void; onHome: () => void; onRelease: () => void }) {
+export function DoneView(p: { order: Order; entry: Entry; before: number[]; s: State; bent: number; released: boolean; view: number; onMore: () => void; onHome: () => void; onLegislate: () => void; onRelease: () => void }) {
   const [after, setAfter] = useState(false);
   const [felt, setFelt] = useState<Felt | null>(null);
   const [card, setCard] = useState(false);
+  // 三連執行などで十件目をまたいでも、知らせを取りこぼさない
+  const [news] = useState(() => p.entry.n >= LEGISLATE_AT && !p.s.custom.length && !p.s.told.includes('law'));
+  const [raid, setRaid] = useState<'' | 'ask' | 'on' | 'no'>(() => (canNotify && !news && !p.s.raid.on && !p.s.told.includes('raid') ? 'ask' : ''));
+  useEffect(() => {
+    const now = [news && 'law', raid === 'ask' && 'raid'].filter((x) => typeof x === 'string');
+    if (now.length) set((s) => ({ ...s, told: [...s.told, ...now] }));
+  }, []);
+  const allow = async () => {
+    const ok = await askNotify();
+    setRaid(ok ? 'on' : 'no');
+    if (!ok) return;
+    set((s) => ({ ...s, raid: { ...s.raid, on: true } }));
+    void scheduleRaids(get());
+  };
   const th = theory(p.order.th);
   useEffect(() => {
     play('stamp');
@@ -61,7 +76,7 @@ export function DoneView(p: { order: Order; entry: Entry; before: number[]; s: S
         <details>
           <summary>
             {th.name}
-            <small>{GRADE_LABEL[th.grade]}</small>
+            <small>この理論の裏づけ：{GRADE_LABEL[th.grade]}</small>
           </summary>
           <p>{th.sum}</p>
           <p class="ref">{th.ref}</p>
@@ -87,7 +102,30 @@ export function DoneView(p: { order: Order; entry: Entry; before: number[]; s: S
         <p class="tip" aria-live="polite">
           {felt === null ? '答えると、あなたに効く命令が増えていきます。' : FEEL.find((f) => f.v === felt)!.r}
         </p>
-        {count === LEGISLATE_AT && <p class="news">十の命令を果たした者には、立法権が認められます。「六法」の頁で、自分の法をつくれます。</p>}
+        {news && (
+          <div class="news">
+            <p>十の命令を果たした者には、立法権が認められます。</p>
+            <Btn kind="line" id="to-law" onClick={p.onLegislate}>
+              自分の法をつくりに行く
+            </Btn>
+          </div>
+        )}
+        {raid && (
+          <div class="news" aria-live="polite">
+            <p>
+              {raid === 'on'
+                ? `許可を受理しました。${p.s.raid.from}時から${p.s.raid.to}時の間、一日${p.s.raid.per}回、予告なく届きます。設定でいつでも止められます。`
+                : raid === 'no'
+                  ? '通知が許可されていません。端末の設定から許可すると使えます。'
+                  : '命令は、待っていても下りません。予告なく命令が届く「抜き打ち執行」を、裁判所に許しますか。'}
+            </p>
+            {raid === 'ask' && (
+              <Btn kind="line" id="allow-raid" onClick={allow} sub={`一日${p.s.raid.per}回、${p.s.raid.from}時から${p.s.raid.to}時の間`}>
+                抜き打ちを許す
+              </Btn>
+            )}
+          </div>
+        )}
         {p.released ? (
           <Btn id="release" onClick={p.onRelease}>
             出所する

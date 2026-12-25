@@ -73,12 +73,12 @@ function Legislate({ s, onClose }: { s: State; onClose: () => void }) {
       >
         公布する
       </Btn>
-      <p class="tip">公布した法は、ほかの命令に混ざって、忘れたころにあなたへ届きます。</p>
+      <p class="tip">公布した法は、近いうちに一度、裁判所の命令に混ざってあなたへ届きます。</p>
     </Sheet>
   );
 }
 
-export function Laws({ s, focus }: { s: State; focus: Law | null }) {
+export function Laws({ s, focus }: { s: State; focus: Law | 'rippo' | null }) {
   const [sheet, setSheet] = useState(false);
   const left = LEGISLATE_AT - s.log.length;
   useEffect(() => {
@@ -110,7 +110,7 @@ export function Laws({ s, focus }: { s: State; focus: Law | null }) {
         );
       })}
 
-      <section>
+      <section id="law-rippo">
         <h2>
           <i>立</i>立法権
         </h2>

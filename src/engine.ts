@@ -43,6 +43,10 @@ export interface State {
   banned: string[];
   custom: CustomLaw[];
   pending: { id: string; due: number } | null;
+  /** 受諾して、まだ終えていない命令。途中でアプリが落ちても戻れる。dayは一斉命令の日付 */
+  active: { id: string; day?: string } | null;
+  /** 一度だけ出す知らせのうち、もう見せたもの */
+  told: string[];
   bars: number[];
   releases: Release[];
   dailyDone: string;
@@ -68,6 +72,8 @@ export const initialState = (): State => ({
   banned: [],
   custom: [],
   pending: null,
+  active: null,
+  told: [],
   bars: LAWS.map(() => 0),
   releases: [],
   dailyDone: '',
@@ -95,15 +101,20 @@ export const isDaylight = (now: Date) => {
   return h >= rise && h <= set;
 };
 
+/** 声と、人への連絡を控える時間 */
+export const isQuiet = (now: Date) => now.getHours() >= 21 || now.getHours() < 7;
+
 /** いまの状況で安全に、すぐできる命令だけを残す。 */
 export function eligible(pool: Order[], c: Ctx, banned: string[] = []): Order[] {
   const light = isDaylight(c.now);
+  const quiet = isQuiet(c.now);
   return pool.filter(
     (o) =>
       o.at.includes(c.place) &&
       o.m <= c.mins &&
       (!o.day || light) &&
-      (!o.loud || (c.loudOk && c.place === 'h')) &&
+      (!o.loud || (c.loudOk && c.place === 'h' && !quiet)) &&
+      (!o.call || !quiet) &&
       (!o.hard || c.bodyOk) &&
       !banned.includes(o.id),
   );
@@ -181,6 +192,11 @@ export function pick(s: State, c: Ctx, rng: Rng = Math.random, exclude: string[]
     all,
     eligible(orders, c),
   ];
+
+  // 自分で立てた法は、埋もれさせずに早めに一度届ける
+  const mine = pools[0].filter((o) => o.id.startsWith('my-') && !s.log.some((e) => e.id === o.id));
+  if (mine.length && rng() < 0.4) return mine[0];
+
   const pool = pools.find((p) => p.length > 0);
   if (!pool) return PARDON;
 
@@ -198,7 +214,7 @@ export const dayKey = (d: Date) =>
 
 /** 本日の一斉命令。日付だけで決まるので、通信なしで全員に同じ命令が届く。 */
 export function dailyOrder(d: Date): Order {
-  const pool = orders.filter((o) => o.at === 'hwor' && !o.loud && !o.hard && !o.day && o.c < 3);
+  const pool = orders.filter((o) => o.at === 'hwor' && !o.loud && !o.hard && !o.day && !o.call && o.c < 3);
   const day = Math.floor(Date.UTC(d.getFullYear(), d.getMonth(), d.getDate()) / 864e5);
   // 一巡するまで重複しないよう、日ごとに互いに素な歩幅で進む
   const step = [37, 31, 29, 23, 19].find((p) => pool.length % p !== 0)!;
@@ -235,6 +251,7 @@ export function complete(
       log: [...s.log, entry],
       bars,
       pending: s.pending?.id === done.id ? null : s.pending,
+      active: s.active?.id === done.id ? null : s.active,
       dailyDone: daily ? dayKey(now) : s.dailyDone,
     },
   };

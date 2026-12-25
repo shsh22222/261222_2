@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useRef, useState } from 'preact/hooks';
 import type { Law, Order } from '../content/orders';
 import type { SpecialId } from '../content/special';
-import { BAR_STAGES, complete, dailyOrder, findOrder, pick, release, type Ctx, type Entry, type State } from '../engine';
+import { BAR_STAGES, complete, dailyOrder, dayKey, findOrder, pick, release, type Ctx, type Entry, type State } from '../engine';
 import { unlockAudio } from '../platform/feel';
 import { canNotify, notifyPending, scheduleRaids } from '../platform/notify';
 import { skyAt } from '../sky';
@@ -40,7 +40,7 @@ export function App() {
   const s = useStore();
   const [tab, setTab] = useState<Tab>('home');
   const [flow, setFlow] = useState<Flow>(null);
-  const [focus, setFocus] = useState<Law | null>(null);
+  const [focus, setFocus] = useState<Law | 'rippo' | null>(null);
   const [settings, setSettings] = useState(false);
   const tabRef = useRef(tab);
   tabRef.current = tab;
@@ -52,7 +52,10 @@ export function App() {
     setFlow({ at: 'writ', order: o, seen: [...seen, o.id] });
   }, []);
 
-  useBack(flow !== null, () => setFlow(null));
+  useBack(flow !== null, () => {
+    if (flow?.at === 'exec') patch({ active: null });
+    setFlow(null);
+  });
 
   // 夜は用紙も暗くする
   useEffect(() => {
@@ -78,7 +81,12 @@ export function App() {
           if (!cur.signedAt) return;
           const held = notification.id === 1 && cur.pending ? findOrder(cur, cur.pending.id) : undefined;
           if (held) setFlow({ at: 'writ', order: held, seen: [held.id] });
-          else if (notification.id >= 1000) order();
+          else if (notification.id >= 1000) {
+            // 通知で命じたものと、開いた先の令状を食い違わせない
+            const o = findOrder(cur, String(notification.extra?.order));
+            if (o) setFlow({ at: 'writ', order: o, seen: [o.id] });
+            else order();
+          }
         }),
       );
     return () => removeEventListener('pointerdown', u, { capture: true });
@@ -111,7 +119,10 @@ export function App() {
         round={seen.length - 1}
         view={view}
         daily={daily}
-        onAccept={() => setFlow({ at: 'exec', order: o, daily })}
+        onAccept={() => {
+          patch({ active: { id: o.id, ...(daily ? { day: dayKey(new Date()) } : {}) } });
+          setFlow({ at: 'exec', order: o, daily });
+        }}
         onAppeal={() => order(seen)}
         onDefer={(min) => {
           const due = Date.now() + min * 60_000;
@@ -128,7 +139,10 @@ export function App() {
   }
   if (flow?.at === 'exec') {
     const { order: o, daily } = flow;
-    return <Exec t={o.t} how={o.how} x={o.x} bars={s.bars} view={view} onDone={(r) => finish(o, r, true, daily)} onQuit={home} />;
+    return <Exec t={o.t} how={o.how} x={o.x} bars={s.bars} view={view} onDone={(r) => finish(o, r, true, daily)} onQuit={() => {
+      patch({ active: null });
+      home();
+    }} />;
   }
   if (flow?.at === 'special') return <SpecialRun id={flow.id} s={s} ctx={ctxOf(s)} view={view} onEntry={finish} onQuit={() => setFlow(null)} />;
   if (flow?.at === 'done')
@@ -143,6 +157,11 @@ export function App() {
         view={view}
         onMore={() => order()}
         onHome={home}
+        onLegislate={() => {
+          setFlow(null);
+          setFocus('rippo');
+          setTab('laws');
+        }}
         onRelease={() => setFlow({ at: 'release' })}
       />
     );
@@ -168,6 +187,10 @@ export function App() {
           onDaily={() => {
             const o = dailyOrder(new Date());
             setFlow({ at: 'writ', order: o, seen: [o.id], daily: true });
+          }}
+          onActive={() => {
+            const o = s.active && findOrder(s, s.active.id);
+            if (o) setFlow({ at: 'exec', order: o, daily: s.active?.day === dayKey(new Date()) });
           }}
           onPending={() => {
             const o = s.pending && findOrder(s, s.pending.id);

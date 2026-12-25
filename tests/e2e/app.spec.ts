@@ -232,6 +232,72 @@ test('裁断した文章は、どこにも残らない', async ({ page }) => {
   expect(all).not.toContain('秘密の心配');
 });
 
+test('裁断の途中で中止したら、執行済にならない', async ({ page }) => {
+  await exec(page, 'c03');
+  await page.fill('#note', '秘密');
+  await page.click('#submit');
+  await page.click('#quit');
+  await page.clock.runFor(5_000);
+  await expect(page.locator('main.home')).toBeVisible();
+  expect((await saved(page)).log).toEqual([]);
+});
+
+test('執行の途中でアプリが落ちても、続きから戻れる', async ({ page }) => {
+  await exec(page, 'k22');
+  await page.reload();
+  await expect(page.locator('#active')).toContainText('噛みしめ');
+  await expect(page.locator('#pending')).toHaveCount(0);
+  await page.click('#active');
+  await page.click('#start');
+  await page.click('#early');
+  await finished(page);
+  await page.click('#home');
+  await expect(page.locator('#active')).toHaveCount(0);
+  const s = await saved(page);
+  expect([s.log.length, s.active, s.pending]).toEqual([1, null, null]);
+});
+
+test('自分から中止した命令は、途中扱いで残らない', async ({ page }) => {
+  await exec(page, 'k22');
+  await page.click('#quit');
+  await expect(page.locator('#active')).toHaveCount(0);
+  await expect(page.locator('#pending')).toBeVisible();
+  await page.click('#pending');
+  await page.locator('#thumb').focus();
+  await page.keyboard.press('Enter');
+  await expect(page.locator('main.exec')).toBeVisible();
+  await page.goBack();
+  await expect(page.locator('main.home')).toBeVisible();
+  await expect(page.locator('#active')).toHaveCount(0);
+});
+
+test('十件目をまたいで完了しても、立法権の知らせが一度だけ出る', async ({ page }) => {
+  const log = Array.from({ length: 11 }, (_, i) => ({ n: i + 1, id: 'a01', law: 'kan', at: 1 }));
+  await exec(page, 'k22', { log });
+  await page.click('#start');
+  await page.click('#early');
+  await expect(page.locator('#to-law')).toBeVisible();
+  expect((await saved(page)).told).toEqual(['law']);
+  await page.click('#to-law');
+  await expect(page.locator('#legislate')).toBeInViewport();
+});
+
+test('禁止した一斉命令は、ホームからも受けられない', async ({ page }) => {
+  await open(page, seeded());
+  await page.click('#daily');
+  await page.click('#refuse');
+  await page.getByRole('button', { name: 'この命令は、二度と出さない' }).click();
+  await expect(page.locator('#daily')).toBeDisabled();
+  await expect(page.locator('#daily')).toContainText('免除');
+});
+
+test('別の命令を猶予すると前の猶予が消えることを、先に知らせる', async ({ page }) => {
+  await open(page, seeded({ pending: { id: 'k22', due: 0 } }));
+  await page.click('#order');
+  await page.click('#defer');
+  await expect(page.locator('dialog')).toContainText('奥歯の噛みしめを発見し、直ちに釈放せよ。」は取り消されます');
+});
+
 test('書いたものは記録に残り、あとから消せる', async ({ page }) => {
   await exec(page, 'd06');
   await page.fill('#note', '電車に乗ったら<b>窓</b>を見る');

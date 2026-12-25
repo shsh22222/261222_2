@@ -51,6 +51,29 @@ describe('命令を選ぶ', () => {
     for (let i = 0; i < 500; i++) expect(pick(s, ctx(), r).law).not.toBe('koe');
   });
 
+  it('夜は、声を出す命令と、人へ連絡する命令を出さない', () => {
+    const at = (h: number) => eligible(orders, ctx({ mins: 10, now: new Date(2026, 5, 10, h) }));
+    for (const h of [21, 23, 0, 2, 6]) expect(at(h).filter((o) => o.loud || o.call), `${h}時`).toEqual([]);
+    for (const h of [7, 12, 20]) expect(at(h).some((o) => o.loud) && at(h).some((o) => o.call), `${h}時`).toBe(true);
+  });
+
+  it('自分で立てた法は、早いうちに一度届く', () => {
+    let within5 = 0;
+    for (let k = 1; k <= 400; k++) {
+      let s: State = { ...initialState(), custom: [{ id: 'my-1', law: 'koe', t: '窓を見よ。', sec: 0 }] };
+      const r = rng(k * 7919);
+      for (let i = 0; i < 5; i++) {
+        const o = pick(s, ctx(), r);
+        if (o.id === 'my-1') {
+          within5++;
+          break;
+        }
+        s = complete(s, { id: o.id, law: o.law }, noon).state;
+      }
+    }
+    expect(within5 / 400).toBeGreaterThan(0.85);
+  });
+
   it('命令をすべて封じても、行き詰まらない', () => {
     const s = { ...initialState(), banned: orders.map((o) => o.id) };
     expect(pick(s, ctx(), rng(5))).toBeDefined();

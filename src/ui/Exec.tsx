@@ -683,7 +683,11 @@ export function Exec(p: { t: string; how: string; x: Ex; bars: number[]; view: n
   useEffect(() => {
     unlockAudio();
     void keepAwake(true);
-    return () => void keepAwake(false);
+    return () => {
+      // 中止したあとに、残っていた時計が完了を告げないようにする
+      fired.current = true;
+      void keepAwake(false);
+    };
   }, []);
   return (
     <main class="exec">

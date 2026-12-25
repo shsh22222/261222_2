@@ -30,6 +30,8 @@ export function revive(raw: unknown): State {
     banned: arr(r.banned, (x) => typeof x === 'string'),
     custom: arr(r.custom, (c) => c && typeof c.id === 'string' && isLaw(c.law) && typeof c.t === 'string' && typeof c.sec === 'number'),
     pending: r.pending && typeof r.pending.id === 'string' && typeof r.pending.due === 'number' ? r.pending : null,
+    active: r.active && typeof r.active.id === 'string' ? { id: r.active.id, ...(typeof r.active.day === 'string' ? { day: r.active.day } : {}) } : null,
+    told: arr(r.told, (x) => typeof x === 'string'),
     bars: LAWS.map((_, i) => {
       const b = Array.isArray(r.bars) ? r.bars[i] : 0;
       return Number.isInteger(b) && b >= 0 && b <= 3 ? b : 0;
