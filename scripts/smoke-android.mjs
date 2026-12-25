@@ -139,8 +139,9 @@ await step('初めての完了画面で抜き打ちを許すと、命令その�
   await expect(page.locator('#s-raid')).toBeChecked();
 });
 await step('Google Play開発者サービスの書体機能につながっていない（道連れで終了しない）', async () => {
-  const uses = adb('shell', 'dumpsys', 'activity', 'providers').split(/\n(?=\s*\* ContentProviderRecord)/).filter((x) => /FontsProvider/.test(x) && x.includes(ID));
-  expect(uses).toEqual([]);
+  const uses = adb('shell', 'dumpsys', 'activity', 'providers').split(/\n(?=\s*\* ContentProviderRecord)|\n\s*\n/).filter((x) => /^\s*\* ContentProviderRecord\{.*FontsProvider/.test(x));
+  console.log('  書体機能の記録', uses.length, '件');
+  expect(uses.filter((x) => x.includes(ID))).toEqual([]);
 });
 await step('端末の戻るボタンで、アプリを終えずに設定が閉じる', async () => {
   back();
