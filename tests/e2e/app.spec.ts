@@ -277,7 +277,7 @@ test('十件目をまたいで完了しても、立法権の知らせが一度�
   await page.click('#start');
   await page.click('#early');
   await expect(page.locator('#to-law')).toBeVisible();
-  expect((await saved(page)).told).toEqual(['law']);
+  await expect.poll(async () => (await saved(page)).told).toEqual(['law']);
   await page.click('#to-law');
   await expect(page.locator('#legislate')).toBeInViewport();
 });

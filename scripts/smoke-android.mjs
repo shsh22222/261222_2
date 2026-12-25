@@ -138,6 +138,10 @@ await step('初めての完了画面で抜き打ちを許すと、命令その�
   await page.click('#settings');
   await expect(page.locator('#s-raid')).toBeChecked();
 });
+await step('Google Play開発者サービスの書体機能につながっていない（道連れで終了しない）', async () => {
+  const uses = adb('shell', 'dumpsys', 'activity', 'providers').split(/\n(?=\s*\* ContentProviderRecord)/).filter((x) => /FontsProvider/.test(x) && x.includes(ID));
+  expect(uses).toEqual([]);
+});
 await step('端末の戻るボタンで、アプリを終えずに設定が閉じる', async () => {
   back();
   await expect(page.locator('dialog')).toHaveCount(0);
