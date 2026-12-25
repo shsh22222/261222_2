@@ -242,9 +242,19 @@ const log = adb('logcat', '-d');
 writeFileSync('smoke/logcat.txt', log);
 // 画面ができる前にCapacitorが余白を書き込もうとして出す記録。自分で捕まえていて害はない
 const harmless = /Error injecting safe area CSS/;
-const bad = log.split('\n').filter((l) => /FATAL EXCEPTION|E Capacitor\/Console|E Capacitor:/.test(l) && !harmless.test(l));
+const rows = log.split('\n');
+const bad = rows.filter((l) => /E Capacitor\/Console|E Capacitor:/.test(l) && !harmless.test(l));
+// 落ちたのがどのアプリかを「Process:」の行で見分ける。端末に入っている別のアプリなら、名前だけ残す
+rows.forEach((l, i) => {
+  if (!/FATAL EXCEPTION/.test(l)) return;
+  const pid = l.trim().split(/\s+/)[2];
+  const part = rows.slice(i, i + 60).filter((x) => x.trim().split(/\s+/)[2] === pid && /AndroidRuntime/.test(x));
+  const who = part.join('\n').match(/Process: ([^,\s]+)/)?.[1] ?? '不明';
+  if (who === '不明' || who.startsWith(ID)) bad.push(...part.slice(0, 20));
+  else console.log(`  別のアプリが落ちた：${who}（${l.split('FATAL EXCEPTION:')[1]?.trim()}）`);
+});
 if (bad.length) {
-  console.log(bad.slice(0, 20).join('\n'));
+  console.log(bad.slice(0, 40).join('\n'));
   throw new Error('端末の記録にエラーがあります');
 }
 console.log('端末の記録にエラーなし');
