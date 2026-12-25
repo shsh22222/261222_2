@@ -1,6 +1,6 @@
 import { useEffect, useState } from 'preact/hooks';
 import { LAWS, lawInfo, PLACES, plain, type Law } from '../content/orders';
-import { BAR_STAGES, dailyOrder, dayKey, findOrder, freedomOf, type State } from '../engine';
+import { ago, dueRemands, remandId, BAR_STAGES, dailyOrder, dayKey, findOrder, freedomOf, type State } from '../engine';
 import { patch } from '../store';
 import { Btn, Choice, Sheet } from './bits';
 import { Scene } from './Scene';
@@ -16,7 +16,7 @@ function waits(due: number, now: number) {
   return m <= 0 ? '猶予が明けました' : m < 60 ? `あと${m}分` : `あと${Math.floor(m / 60)}時間${m % 60 ? `${m % 60}分` : ''}`;
 }
 
-export function Home(p: { s: State; view: number; onOrder: () => void; onDaily: () => void; onPending: () => void; onActive: () => void; onRelease: () => void; onLaw: (l: Law) => void; onSettings: () => void }) {
+export function Home(p: { s: State; view: number; onOrder: () => void; onDaily: () => void; onPending: () => void; onActive: () => void; onRemand: () => void; onRelease: () => void; onLaw: (l: Law) => void; onSettings: () => void }) {
   const { s } = p;
   const [sheet, setSheet] = useState(false);
   const [now, setNow] = useState(() => new Date());
@@ -28,6 +28,7 @@ export function Home(p: { s: State; view: number; onOrder: () => void; onDaily: 
   const daily = dailyOrder(now);
   const dailyDone = s.dailyDone === dayKey(now);
   const banned = s.banned.includes(daily.id);
+  const due = dueRemands(s, now.getTime()).filter((r) => remandId(r) !== s.active?.id);
   const active = s.active && findOrder(s, s.active.id);
   const pending = s.pending && s.pending.id !== s.active?.id && findOrder(s, s.pending.id);
   const place = PLACES.find((x) => x.id === s.place)!;
@@ -80,6 +81,12 @@ export function Home(p: { s: State; view: number; onOrder: () => void; onDaily: 
           </button>
         )}
         <div class="rows">
+          {due.length > 0 && (
+            <button type="button" class="line" id="remand" onClick={p.onRemand}>
+              <small class="hot">差戻審{due.length > 1 && `・${due.length}件`}</small>
+              <span>{ago(due[0].at, now)}のあなたから、命令が届いています。</span>
+            </button>
+          )}
           {active && (
             <button type="button" class="line" id="active" onClick={p.onActive}>
               <small class="hot">執行の途中です・続きから</small>

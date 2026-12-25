@@ -1,9 +1,9 @@
 import { useCallback, useEffect, useRef, useState } from 'preact/hooks';
 import type { Law, Order } from '../content/orders';
 import type { SpecialId } from '../content/special';
-import { BAR_STAGES, complete, dailyOrder, dayKey, findOrder, pick, release, type Ctx, type Entry, type State } from '../engine';
+import { BAR_STAGES, backAt, complete, dailyOrder, dayKey, dueRemands, findOrder, pick, release, remandId, remandOrder, settle, type Ctx, type Entry, type Remand, type State } from '../engine';
 import { unlockAudio } from '../platform/feel';
-import { canNotify, notifyPending, scheduleRaids } from '../platform/notify';
+import { askNotify, canNotify, notifyPending, scheduleRaids, scheduleRemands } from '../platform/notify';
 import { skyAt } from '../sky';
 import { get, patch, set, useStore } from '../store';
 import { initBack, useBack } from './back';
@@ -13,6 +13,7 @@ import { Home } from './Home';
 import { Laws } from './Laws';
 import { Onboarding } from './Onboarding';
 import { Record } from './Record';
+import { RemandWrit } from './Remand';
 import { viewOf } from './Scene';
 import { Settings } from './Settings';
 import { SpecialList, SpecialRun } from './Special';
@@ -23,6 +24,7 @@ type Flow =
   | null
   | { at: 'writ'; order: Order; seen: string[]; daily?: boolean }
   | { at: 'exec'; order: Order; daily?: boolean }
+  | { at: 'remand'; r: Remand }
   | { at: 'special'; id: SpecialId }
   | { at: 'done'; order: Order; entry: Entry; before: number[]; bent: number; released: boolean }
   | { at: 'release' };
@@ -57,6 +59,10 @@ export function App() {
     setFlow(null);
   });
 
+  const signed = s.signedAt !== null;
+  const remands = JSON.stringify(s.remands);
+  useEffect(() => void (signed && scheduleRemands(get())), [signed, remands]);
+
   // 夜は用紙も暗くする
   useEffect(() => {
     const f = () => document.documentElement.toggleAttribute('data-night', skyAt(new Date()).night > 0.45);
@@ -80,7 +86,9 @@ export function App() {
           const cur = get();
           if (!cur.signedAt) return;
           const held = notification.id === 1 && cur.pending ? findOrder(cur, cur.pending.id) : undefined;
+          const back = cur.remands.find((r) => r.src === notification.extra?.remand);
           if (held) setFlow({ at: 'writ', order: held, seen: [held.id] });
+          else if (back && remandOrder(cur, back)) setFlow({ at: 'remand', r: back });
           else if (notification.id >= 1000) {
             // 通知で命じたものと、開いた先の令状を食い違わせない
             const o = findOrder(cur, String(notification.extra?.order));
@@ -96,17 +104,30 @@ export function App() {
 
   if (!s.signedAt) return <Onboarding s={s} onEnd={() => order()} />;
 
-  const finish = (o: Order, r: Result, last = true, daily = false) => {
-    const cur = get();
-    const known = findOrder(cur, o.id);
-    const custom = o.id.startsWith('my-') || !known;
-    const out = complete(cur, { id: o.id, law: o.law, text: custom ? o.t : undefined, note: r.note, img: r.img, daily }, new Date());
-    set(out.state);
-    if (last) setFlow({ at: 'done', order: o, entry: out.entry, before: cur.bars, bent: out.bent, released: out.released });
-  };
   const home = () => {
     setFlow(null);
     setTab('home');
+  };
+  const close = (r: Remand, end: 'done' | 'lapse') => {
+    const cur = get();
+    const o = remandOrder(cur, r);
+    if (!o) return home();
+    const out = settle(cur, r, end, new Date());
+    set(out.state);
+    const told = end === 'done' ? o : ({ ...o, th: 'letgo', why: '手放すことも、決定である。約束を抱え続けるかどうかまで、あなたが決めてよい。' } as const);
+    setFlow({ at: 'done', order: { ...told, t: out.entry.text ?? o.t }, entry: out.entry, before: cur.bars, bent: out.bent, released: out.released });
+  };
+  const finish = (o: Order, r: Result, last = true, daily = false) => {
+    const cur = get();
+    const back = cur.remands.find((x) => remandId(x) === o.id);
+    if (back) return close(back, 'done');
+    const known = findOrder(cur, o.id);
+    const custom = o.id.startsWith('my-') || !known;
+    const out = complete(cur, { id: o.id, law: o.law, text: custom ? o.t : undefined, note: r.note, img: r.img, daily }, new Date());
+    const { note, back: due } = r;
+    set(note && due ? { ...out.state, remands: [...out.state.remands, { src: out.entry.n, at: out.entry.at, due }] } : out.state);
+    if (note && due) void askNotify().then(() => scheduleRemands(get()));
+    if (last) setFlow({ at: 'done', order: o, entry: out.entry, before: cur.bars, bent: out.bent, released: out.released });
   };
 
   if (flow?.at === 'writ') {
@@ -136,6 +157,28 @@ export function App() {
         }}
       />
     );
+  }
+  if (flow?.at === 'remand') {
+    const { r } = flow;
+    const o = remandOrder(s, r);
+    if (o)
+      return (
+        <RemandWrit
+          s={s}
+          r={r}
+          order={o}
+          view={view}
+          onAccept={() => {
+            patch({ active: { id: o.id } });
+            setFlow({ at: 'exec', order: o });
+          }}
+          onExtend={(d) => {
+            set((x) => ({ ...x, remands: x.remands.map((y) => (y.src === r.src ? { ...y, due: backAt(d, new Date()).getTime(), ext: true } : y)) }));
+            home();
+          }}
+          onLapse={() => close(r, 'lapse')}
+        />
+      );
   }
   if (flow?.at === 'exec') {
     const { order: o, daily } = flow;
@@ -187,6 +230,10 @@ export function App() {
           onDaily={() => {
             const o = dailyOrder(new Date());
             setFlow({ at: 'writ', order: o, seen: [o.id], daily: true });
+          }}
+          onRemand={() => {
+            const [r] = dueRemands(get(), Date.now());
+            if (r) setFlow({ at: 'remand', r });
           }}
           onActive={() => {
             const o = s.active && findOrder(s, s.active.id);

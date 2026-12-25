@@ -124,7 +124,7 @@ nav [aria-current] { color: var(--ink); box-shadow: inset 0 4px var(--red); }
 .choice input:checked + span small { color: inherit; opacity: 0.8; }
 .choice input:focus-visible + span, .crimes input:focus-visible + span { outline: 3px solid #2f86ff; outline-offset: 2px; }
 .field { display: grid; gap: 6px; font-weight: 700; }
-textarea, input[type='text'], .names input, select { width: 100%; border: 1.5px solid var(--rule); border-radius: 3px; padding: 11px 12px; background: var(--paper); font-weight: 500; font-size: 17px; line-height: 1.6; resize: none; }
+textarea, input[type='text'], input[type='date'], .names input, select { width: 100%; border: 1.5px solid var(--rule); border-radius: 3px; padding: 11px 12px; background: var(--paper); font-weight: 500; font-size: 17px; line-height: 1.6; resize: none; }
 ::placeholder { color: var(--soft); opacity: 0.85; }
 .sheet { position: fixed; inset: auto 0 0; width: 100%; max-width: 480px; max-height: 88dvh; margin: 0 auto; border: 0; padding: 0; background: var(--paper); color: var(--ink); overflow-y: auto; overscroll-behavior: contain; animation: up 0.24s ease-out; }
 .sheet::backdrop { background: rgb(6 9 24 / 0.55); }
@@ -202,6 +202,13 @@ details p { font-size: 15px; padding-bottom: 10px; }
 .thumb { display: grid; justify-items: center; gap: 2px; font-size: 14px; font-weight: 700; }
 .thumb button { width: 116px; height: 98px; touch-action: none; }
 .thumb svg { width: 100%; height: 100%; display: block; }
+.self { text-align: center; font: 900 16px/1.6 var(--mincho); }
+.remand .sheet-paper { box-shadow: 10px 12px 0 rgb(6 9 24 / 0.32), inset 0 8px var(--red); }
+.remand .tategaki { position: relative; padding-top: 28px; }
+.remand .words { flex: 1; min-width: 0; margin: 0; overflow-y: auto; white-space: pre-wrap; overflow-wrap: anywhere; font: 900 20px/1.7 var(--mincho); }
+.mysign { position: absolute; left: 10px; bottom: 10px; width: 116px; color: var(--red); transform: rotate(-6deg); pointer-events: none; }
+.remand .signed .sign { bottom: 52px; }
+.back { display: grid; gap: 8px; }
 .auto { text-align: center; font-size: 14px; line-height: 1.4; color: var(--soft); }
 .auto b { display: inline-block; min-width: 1.6em; font: 900 19px/1 var(--mincho); color: var(--red-ink); }
 .ruling { position: absolute; left: 30px; bottom: 120px; }
@@ -311,6 +318,7 @@ details p { font-size: 15px; padding-bottom: 10px; }
 .laws h2 small { margin-left: auto; font: 500 14px 'Gothic', sans-serif; color: var(--soft); }
 .grades li, .own li { display: flex; align-items: center; justify-content: space-between; gap: 12px; padding: 10px 0; border-top: 1px solid var(--hair); font-size: 15px; }
 .own li span { flex: 1; line-height: 1.5; }
+.own li small { display: block; font-size: 13px; color: var(--soft); }
 .own button { min-width: 52px; min-height: 44px; text-decoration: underline; text-underline-offset: 4px; font-size: 14px; }
 .lines li { padding: 11px 0; border-top: 1px solid var(--hair); line-height: 1.5; }
 .lines a { font-weight: 700; }

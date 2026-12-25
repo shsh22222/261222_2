@@ -34,3 +34,11 @@ export function fit(t: string, w: number, h: number, max = 54, min = 20): { size
   }
   return split ?? { size: min, cols: columns(t, Math.max(1, Math.floor(h / min))) };
 }
+
+/** 句読点を、縦書きの折り返し位置にする。 */
+export const phrase = (t: string) =>
+  t
+    .replaceAll('|', '')
+    .replace(/\s+/g, ' ')
+    .trim()
+    .replace(/([、。])(?=.)/g, '$1|');

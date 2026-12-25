@@ -1,6 +1,6 @@
 import { useEffect, useState } from 'preact/hooks';
 import { lawInfo, plain } from '../content/orders';
-import { findOrder, freedomOf, insight, type Entry, type State } from '../engine';
+import { dayLabel, findOrder, freedomOf, insight, remandOrder, type Entry, type State } from '../engine';
 import { loadImage } from '../platform/storage';
 import { set } from '../store';
 import { Btn, Sheet, Stamp } from './bits';
@@ -15,10 +15,7 @@ function Evidence({ id, alt }: { id: string; alt: string }) {
   return src ? <img src={src} alt={alt} loading="lazy" /> : null;
 }
 
-const day = (t: number) => {
-  const d = new Date(t);
-  return `${d.getMonth() + 1}月${d.getDate()}日（${'日月火水木金土'[d.getDay()]}）`;
-};
+const short = (t: number) => `${new Date(t).getMonth() + 1}/${new Date(t).getDate()}`;
 const time = (t: number) => {
   const d = new Date(t);
   return `${d.getHours()}:${String(d.getMinutes()).padStart(2, '0')}`;
@@ -31,10 +28,11 @@ export function Record({ s, onOrder }: { s: State; onOrder: () => void }) {
   const [cert, setCert] = useState<number | null>(null);
   const textOf = (e: Entry) => e.text ?? findOrder(s, e.id)?.t ?? '';
   const list = [...s.log].reverse();
+  const waiting = s.remands.filter((r) => remandOrder(s, r)).sort((a, b) => a.due - b.due);
   const best = insight(s);
   const groups: { d: string; rows: Entry[] }[] = [];
   for (const e of list.slice(0, show)) {
-    const d = day(e.at);
+    const d = dayLabel(e.at);
     if (groups.at(-1)?.d === d) groups.at(-1)!.rows.push(e);
     else groups.push({ d, rows: [e] });
   }
@@ -83,10 +81,31 @@ export function Record({ s, onOrder }: { s: State; onOrder: () => void }) {
           {s.releases.map((r, i) => (
             <button type="button" key={r.at} onClick={() => setCert(i)}>
               <Stamp>{`第${i + 1}回出所`}</Stamp>
-              <small>{day(r.at)}</small>
+              <small>{dayLabel(r.at)}</small>
             </button>
           ))}
         </div>
+      )}
+      {waiting.length > 0 && (
+        <section id="waiting">
+          <h2>差戻し待ち</h2>
+          <ul class="own">
+            {waiting.map((r) => (
+              <li key={r.src}>
+                <span>
+                  {plain(remandOrder(s, r)!.t)}
+                  <small>
+                    {dayLabel(r.due)}
+                    {r.due <= Date.now() ? '・届いています' : 'に届く'}
+                  </small>
+                </span>
+                <button type="button" onClick={() => set((x) => ({ ...x, remands: x.remands.filter((y) => y.src !== r.src) }))}>
+                  取り消す
+                </button>
+              </li>
+            ))}
+          </ul>
+        </section>
       )}
       {groups.map((g) => (
         <section class="log" key={g.d}>
@@ -101,6 +120,7 @@ export function Record({ s, onOrder }: { s: State; onOrder: () => void }) {
                     {e.note && <em>{e.note}</em>}
                     <small>
                       第{e.n}号　{time(e.at)}
+                      {e.from !== undefined && `　発令${short(e.from)} → ${e.end === 'lapse' ? '時効' : '執行'}${short(e.at)}`}
                       {e.felt !== undefined && `　${FELT[e.felt]}`}
                     </small>
                   </span>
@@ -137,7 +157,7 @@ export function Record({ s, onOrder }: { s: State; onOrder: () => void }) {
           <Btn
             kind="text"
             onClick={() => {
-              set((x) => ({ ...x, log: x.log.filter((e) => e.n !== cur.n) }));
+              set((x) => ({ ...x, log: x.log.filter((e) => e.n !== cur.n), remands: x.remands.filter((r) => r.src !== cur.n) }));
               setOpen(null);
             }}
           >

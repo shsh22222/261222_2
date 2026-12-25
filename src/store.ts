@@ -32,6 +32,7 @@ export function revive(raw: unknown): State {
     pending: r.pending && typeof r.pending.id === 'string' && typeof r.pending.due === 'number' ? r.pending : null,
     active: r.active && typeof r.active.id === 'string' ? { id: r.active.id, ...(typeof r.active.day === 'string' ? { day: r.active.day } : {}) } : null,
     told: arr(r.told, (x) => typeof x === 'string'),
+    remands: arr(r.remands, (x) => x && (typeof x.src === 'number' || typeof x.src === 'string') && typeof x.at === 'number' && typeof x.due === 'number'),
     bars: LAWS.map((_, i) => {
       const b = Array.isArray(r.bars) ? r.bars[i] : 0;
       return Number.isInteger(b) && b >= 0 && b <= 3 ? b : 0;

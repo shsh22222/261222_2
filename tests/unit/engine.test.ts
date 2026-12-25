@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { LAWS, orderById, orders, PARDON } from '../../src/content/orders';
 import {
-  appealsOf, canLegislate, complete, customAsOrder, eligible, findOrder, freedomOf, initialState, insight, isDaylight,
+  ago, appealsOf, backAt, canLegislate, dueRemands, remandOrder, settle, complete, customAsOrder, eligible, findOrder, freedomOf, initialState, insight, isDaylight,
   kanji, kanjiDate, lightness, pick, raidTimes, release, weight, type Ctx, type Entry, type State,
 } from '../../src/engine';
 import { skyAt, sunTimes } from '../../src/sky';
@@ -254,5 +254,66 @@ describe('センサー', () => {
     expect(settle(9.8, gravitySign('Android'))).toBe(false);
     expect(settle(9.8, gravitySign('iPhone'))).toBe(true);
     expect(settle(-9.8, gravitySign('iPhone'))).toBe(false);
+  });
+});
+
+describe('差戻審', () => {
+  const d0 = new Date(2026, 11, 22, 21, 30);
+  const d3 = new Date(2026, 11, 25, 9, 1);
+  const base = (): State => ({
+    ...initialState(),
+    log: [{ n: 4, id: 'd12', law: 'kimeru', at: d0.getTime(), note: 'イヤホン。\n三日|待つ' }],
+    remands: [{ src: 4, at: d0.getTime(), due: backAt(3, d0).getTime() }],
+  });
+
+  it('書いた言葉が、期日の朝九時に、そのまま命令になる', () => {
+    const s = base();
+    expect(new Date(s.remands[0].due)).toEqual(new Date(2026, 11, 25, 9));
+    expect(dueRemands(s, d3.getTime() - 120_000)).toEqual([]);
+    const [r] = dueRemands(s, d3.getTime());
+    expect(remandOrder(s, r)!.t).toBe('イヤホン。| 三日待つ');
+    expect(findOrder(s, 'rm-4')!.law).toBe('kimeru');
+  });
+
+  it('従えば鉄格子が一撃で折れ、時効なら一段だけ曲がる。どちらも一度きり', () => {
+    const s = base();
+    const a = settle(s, s.remands[0], 'done', d3);
+    const b = settle(s, s.remands[0], 'lapse', d3);
+    expect([a.state.bars[5], b.state.bars[5]]).toEqual([3, 1]);
+    expect([a.state.remands, b.state.remands]).toEqual([[], []]);
+    expect([freedomOf(a.state), freedomOf(b.state)]).toEqual([2, 1]);
+    expect(a.entry).toMatchObject({ n: 5, end: 'done', from: d0.getTime(), note: 'イヤホン。\n三日|待つ' });
+  });
+
+  it('共有画像に載る文面に、本人の言葉を入れない', () => {
+    const s = base();
+    for (const end of ['done', 'lapse'] as const) {
+      const { text } = settle(s, s.remands[0], end, d3).entry;
+      expect(text).toMatch(/^三日前の/);
+      expect(text).not.toContain('イヤホン');
+    }
+  });
+
+  it('もとの記録や法が消えれば、差戻しも届かない', () => {
+    expect(dueRemands({ ...base(), log: [] }, d3.getTime())).toEqual([]);
+    const own: State = { ...initialState(), remands: [{ src: 'my-1', at: 1, due: 2 }] };
+    expect(dueRemands(own, 3)).toEqual([]);
+    expect(dueRemands({ ...own, custom: [{ id: 'my-1', law: 'koe', t: '歌え。', sec: 0 }] }, 3)).toHaveLength(1);
+  });
+
+  it('自分で立てた法は、先に命令として果たせば、差戻しが消える', () => {
+    const s: State = { ...initialState(), custom: [{ id: 'my-1', law: 'koe', t: '歌え。', sec: 0 }], remands: [{ src: 'my-1', at: 1, due: 2 }] };
+    expect(complete(s, { id: 'my-1', law: 'koe' }, d0).state.remands).toEqual([]);
+  });
+
+  it('経った日を、時刻ではなく暦で数える', () => {
+    expect(ago(d0.getTime(), new Date(2026, 11, 22, 23))).toBe('今日');
+    expect(ago(d0.getTime(), new Date(2026, 11, 23, 0, 5))).toBe('昨日');
+    expect(ago(d0.getTime(), new Date(2027, 0, 1, 9))).toBe('十日前');
+  });
+
+  it('壊れた控えの差戻しは捨て、正しいものは残す', () => {
+    const ok = { src: 4, at: 1, due: 2 };
+    expect(revive({ ...base(), remands: [ok, { src: {}, at: 1, due: 2 }, null, { src: 1 }] }).remands).toEqual([ok]);
   });
 });

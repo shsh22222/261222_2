@@ -1,16 +1,19 @@
 import type { ComponentChildren } from 'preact';
 import { useCallback, useEffect, useRef, useState } from 'preact/hooks';
-import type { Exec as Ex } from '../content/orders';
+import type { BackDay, Exec as Ex } from '../content/orders';
+import { backAt, canTonight, dayKey, dayLabel } from '../engine';
 import { alarm, buzz, keepAwake, play, unlockAudio } from '../platform/feel';
 import { askMotion, StepCounter, watchMotion, watchVoice } from '../platform/sensors';
 import { saveImage } from '../platform/storage';
 import { notifyTimer } from '../platform/notify';
-import { Btn, Pad, Phrases } from './bits';
+import { Btn, Choice, Pad, Phrases } from './bits';
 import { reduced, Scene } from './Scene';
 
 export interface Result {
   note?: string;
   img?: string;
+  /** 差し戻す日時 */
+  back?: number;
 }
 interface ModeProps<K extends Ex['k']> {
   x: Extract<Ex, { k: K }>;
@@ -439,7 +442,54 @@ function Meter({ x, open, rattle, done }: ModeProps<'voice'> | ModeProps<'shake'
   );
 }
 
+/** 書いた約束を、いつ自分へ差し戻すか */
+function BackPicker({ d, set, date, setDate }: { d: BackDay; set: (d: BackDay) => void; date: string; setDate: (v: string) => void }) {
+  const now = new Date();
+  const items: { id: BackDay; name: string }[] = [
+    { id: 0, name: 'なし' },
+    ...(canTonight(now) ? [{ id: 'night' as const, name: '今夜' }] : []),
+    { id: 1, name: '明日' },
+    { id: 3, name: '三日後' },
+    { id: 'date', name: '日付' },
+  ];
+  const due = dueOf(d, date);
+  return (
+    <div class="back">
+      <h3 id="back-h">いつ、あなたに差し戻すか</h3>
+      <Choice row name="back" value={d} set={set} items={items} />
+      {d === 'date' && (
+        <input
+          type="date"
+          id="back-date"
+          aria-labelledby="back-h"
+          value={date}
+          min={dayKey(backAt(1, now))}
+          max={dayKey(backAt(730, now))}
+          onInput={(e) => setDate(e.currentTarget.value)}
+        />
+      )}
+      <p class="tip" aria-live="polite">
+        {d === 0 ? '約束は記録に残るだけで、戻ってきません。' : due ? `${dayLabel(due)}${d === 'night' ? 'の夜八時' : 'の朝九時'}に、あなたの名の令状で届きます。` : '明日から二年先までの日付を選んでください。'}
+      </p>
+    </div>
+  );
+}
+
+function dueOf(d: BackDay, date: string): number | undefined {
+  const now = new Date();
+  if (d === 0) return undefined;
+  if (d !== 'date') return backAt(d, now).getTime();
+  const m = /^(\d{4})-(\d\d)-(\d\d)$/.exec(date);
+  if (!m) return undefined;
+  const t = new Date(+m[1], +m[2] - 1, +m[3], 9).getTime();
+  return t >= backAt(1, now).getTime() && t <= backAt(730, now).getTime() ? t : undefined;
+}
+
 function Write({ x, open, done }: ModeProps<'write'>) {
+  // 夜に「今夜」は選べないので、明日にする
+  const [d, setD] = useState<BackDay>(() => (x.back ? (x.back.d === 'night' && !canTonight(new Date()) ? 1 : x.back.d) : 0));
+  const [date, setDate] = useState(() => dayKey(backAt(7, new Date())));
+  const due = dueOf(d, date);
   const [v, setV] = useState('');
   const [cut, setCut] = useState(false);
   const change = (t: string) => {
@@ -447,7 +497,7 @@ function Write({ x, open, done }: ModeProps<'write'>) {
     open(Math.min(0.7, t.length / 60));
   };
   const submit = () => {
-    if (!x.shred) return done({ note: v.trim() });
+    if (!x.shred) return done({ note: v.trim(), ...(due ? { back: due } : {}) });
     setCut(true);
     play('shred');
     buzz('heavy');
@@ -484,7 +534,8 @@ function Write({ x, open, done }: ModeProps<'write'>) {
         aria-label="記入欄"
         onInput={(e) => change(e.currentTarget.value)}
       />
-      <Btn id="submit" disabled={!v.trim()} onClick={submit} sub={x.shred ? '保存されません' : 'この端末の中だけに残ります'}>
+      {x.back && <BackPicker d={d} set={setD} date={date} setDate={setDate} />}
+      <Btn id="submit" disabled={!v.trim() || (d !== 0 && !due)} onClick={submit} sub={x.shred ? '保存されません' : 'この端末の中だけに残ります'}>
         {x.shred ? '裁断する' : '提出する'}
       </Btn>
       <Btn kind="text" onClick={() => done()}>

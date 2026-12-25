@@ -1,5 +1,6 @@
-import { LAWS, PARDON, orderById, orders, type Law, type Order, type Place } from './content/orders';
+import { LAWS, PARDON, orderById, orders, type BackDay, type Law, type Order, type Place } from './content/orders';
 import { sunTimes } from './sky';
+import { phrase } from './tate';
 
 export type Severity = 'mild' | 'std' | 'strict';
 export type Felt = 1 | 0 | -1;
@@ -15,6 +16,20 @@ export interface Entry {
   note?: string;
   img?: string;
   felt?: Felt;
+  /** 差戻審の結末。lapse は時効 */
+  end?: 'done' | 'lapse';
+  /** 差戻審のとき、もとの約束をした日時 */
+  from?: number;
+}
+
+/** 差戻審：過去の自分が出した命令。本文は持たず、もとの記録か自作の法から引く（記録を消せば、これも消える）。 */
+export interface Remand {
+  /** もとの事件番号、または自作の法のid */
+  src: number | string;
+  at: number;
+  due: number;
+  /** 一度延ばした */
+  ext?: true;
 }
 
 export interface CustomLaw {
@@ -47,6 +62,7 @@ export interface State {
   active: { id: string; day?: string } | null;
   /** 一度だけ出す知らせのうち、もう見せたもの */
   told: string[];
+  remands: Remand[];
   bars: number[];
   releases: Release[];
   dailyDone: string;
@@ -74,6 +90,7 @@ export const initialState = (): State => ({
   pending: null,
   active: null,
   told: [],
+  remands: [],
   bars: LAWS.map(() => 0),
   releases: [],
   dailyDone: '',
@@ -139,6 +156,10 @@ export const allOrders = (s: State): Order[] => [...orders, ...s.custom.map(cust
 
 export const findOrder = (s: State, id: string): Order | undefined => {
   if (id === PARDON.id) return PARDON;
+  if (id.startsWith('rm-')) {
+    const r = s.remands.find((x) => remandId(x) === id);
+    return r && remandOrder(s, r);
+  }
   const own = s.custom.find((c) => c.id === id);
   return own ? customAsOrder(own) : orderById.get(id);
 };
@@ -221,6 +242,66 @@ export function dailyOrder(d: Date): Order {
   return pool[(day * step) % pool.length];
 }
 
+export const remandId = (r: Remand) => `rm-${r.src}`;
+
+/** 過去の自分の言葉を、そのまま命令にする。もとの記録が消えていれば、命令も消える。 */
+export function remandOrder(s: State, r: Remand): Order | undefined {
+  const base = { id: remandId(r), m: 1, at: 'hwor', th: 'kant', why: '命じたのも、従ったのも、あなたである。哲学はこれを自律と呼び、自由の別名とした。', c: 1 } as const;
+  if (typeof r.src === 'string') {
+    const own = s.custom.find((c) => c.id === r.src);
+    return own && { ...customAsOrder(own), ...base };
+  }
+  const e = s.log.find((x) => x.n === r.src);
+  const x = e && orderById.get(e.id)?.x;
+  if (!e?.note || x?.k !== 'write' || !x.back) return undefined;
+  return { ...base, law: e.law, t: phrase(e.note), how: x.back.how, x: x.back.sec ? { k: 'timer', sec: x.back.sec } : { k: 'done' } };
+}
+
+/** 期日の来た差戻しを、古い順に。 */
+export const dueRemands = (s: State, now: number) =>
+  s.remands.filter((r) => r.due <= now && remandOrder(s, r)).sort((a, b) => a.due - b.due);
+
+/** 差し戻す日時。今夜は二十時、ほかの日は朝九時。 */
+export function backAt(d: Exclude<BackDay, 0 | 'date'> | number, now: Date): Date {
+  if (d === 'night') return new Date(now.getFullYear(), now.getMonth(), now.getDate(), 20);
+  return new Date(now.getFullYear(), now.getMonth(), now.getDate() + d, 9);
+}
+export const canTonight = (now: Date) => now.getHours() < 19;
+
+/** 「三日前」のように、暦の日で数える。 */
+export function ago(at: number, now: Date): string {
+  const d0 = new Date(at);
+  const days = Math.round((Date.UTC(now.getFullYear(), now.getMonth(), now.getDate()) - Date.UTC(d0.getFullYear(), d0.getMonth(), d0.getDate())) / 864e5);
+  return days <= 0 ? '今日' : days === 1 ? '昨日' : `${kanji(days)}日前`;
+}
+
+export const dayLabel = (t: number) => {
+  const d = new Date(t);
+  return `${d.getMonth() + 1}月${d.getDate()}日（${'日月火水木金土'[d.getDay()]}）`;
+};
+
+/** 差戻審を終える。従えば鉄格子は一撃で折れ、時効なら一段だけ曲がる。 */
+export function settle(s: State, r: Remand, end: 'done' | 'lapse', now: Date): Outcome {
+  const o = remandOrder(s, r)!;
+  const own = typeof r.src === 'string';
+  const when = ago(r.at, now);
+  const out = complete(
+    { ...s, active: null },
+    {
+      id: own ? (r.src as string) : o.id,
+      law: o.law,
+      // 本人の言葉は note に入れる。共有画像には note を載せない
+      text: own ? o.t : end === 'done' ? `${when}の|自分の命令に、|従った。` : `${when}の|自分の命令を、|手放した。`,
+      note: own ? undefined : s.log.find((e) => e.n === r.src)!.note,
+      end,
+      from: r.at,
+    },
+    now,
+    end === 'done' ? BAR_STAGES : 1,
+  );
+  return { ...out, state: { ...out.state, remands: out.state.remands.filter((x) => x.src !== r.src) } };
+}
+
 export interface Outcome {
   state: State;
   entry: Entry;
@@ -231,8 +312,10 @@ export interface Outcome {
 
 export function complete(
   s: State,
-  done: { id: string; law: Law; text?: string; note?: string; img?: string; daily?: boolean },
+  done: { id: string; law: Law; text?: string; note?: string; img?: string; daily?: boolean; end?: Entry['end']; from?: number },
   now: Date,
+  /** 鉄格子を何段階進めるか */
+  force = 1,
 ): Outcome {
   const { daily, ...rest } = done;
   const entry: Entry = { n: (s.log.at(-1)?.n ?? 0) + 1, at: now.getTime(), ...rest };
@@ -240,7 +323,7 @@ export function complete(
   const i = LAWS.indexOf(done.law);
   const bars = [...s.bars];
   const bent = bars[i] < BAR_STAGES ? i : -1;
-  if (bent >= 0) bars[i] += 1;
+  if (bent >= 0) bars[i] = Math.min(BAR_STAGES, bars[i] + force);
   const released = bars.every((b) => b >= BAR_STAGES);
   return {
     entry,
@@ -252,6 +335,7 @@ export function complete(
       bars,
       pending: s.pending?.id === done.id ? null : s.pending,
       active: s.active?.id === done.id ? null : s.active,
+      remands: s.remands.filter((r) => r.src !== done.id),
       dailyDone: daily ? dayKey(now) : s.dailyDone,
     },
   };
@@ -265,7 +349,7 @@ export const release = (s: State, now: Date): State => ({
 });
 
 /** 自由度＝実際にやってみせた、互いに異なる行動の数。 */
-export const freedomOf = (s: State) => new Set(s.log.map((e) => e.id)).size;
+export const freedomOf = (s: State) => new Set(s.log.filter((e) => e.end !== 'lapse').map((e) => e.id)).size;
 
 export const canLegislate = (s: State) => s.log.length >= LEGISLATE_AT;
 

@@ -13,6 +13,8 @@ const LAWS = ['karada', 'kokoro', 'kan', 'iku', 'koe', 'kimeru'];
 const USED = { karada: ['k02', 'k09'], kokoro: ['c01', 'c07'], kan: ['a03', 'a06'], iku: ['i04', 'i12'], koe: ['e03', 'e11'], kimeru: ['d06', 'd01'] };
 const log = (n, at) => Array.from({ length: n }, (_, i) => ({ n: i + 1, id: USED[LAWS[i % 6]][Math.floor(i / 6) % 2], law: LAWS[i % 6], at: Date.parse(at) - (n - i) * DAY * 0.4, felt: 1 }));
 const state = (at, n, o = {}) => ({ v: 1, signedAt: Date.parse(at) - 30 * DAY, place: 'h', mins: 3, severity: 'std', bars: [0, 0, 0, 0, 0, 0], log: log(n, at), ...o });
+/** 見本の署名（実在の名前ではない） */
+const SIG = `M${Array.from({ length: 90 }, (_, k) => { const t = k / 89; return `${(30 + t * 235 + 14 * Math.sin(t * 31)).toFixed(1)} ${(68 - 30 * Math.sin(t * 23) * (1 - 0.4 * t) - 8 * Math.sin(t * 9)).toFixed(1)}`; }).join('L')}`;
 const accept = async (p) => {
   await p.click('#pending');
   await p.waitForTimeout(300);
@@ -25,6 +27,7 @@ const shots = [
   { cap: ['人間は、自由の刑に', '処せられている。'], at: NOON, s: (t) => state(t, 0), go: async () => {} },
   { cap: ['いまできる命令が、', '一つ下る。'], at: NOON, s: (t) => state(t, 7, { bars: [1, 1, 1, 2, 1, 1], pending: { id: 'i12', due: 0 } }), go: (p) => p.click('#pending') },
   { cap: ['従うたび、', '鉄格子が曲がる。'], at: NOON, s: (t) => state(t, 9, { bars: [2, 1, 2, 2, 1, 2], pending: { id: 'e03', due: 0 } }), go: async (p) => { await accept(p); await p.click('#submit'); await p.clock.runFor(1500); } },
+  { cap: ['三日前の自分から、', '令状が届く。'], at: NOON, s: (t) => { const at = Date.parse(t) - 3 * DAY; const l = log(9, t).slice(0, 2); return state(t, 2, { sig: SIG, bars: [2, 1, 2, 2, 1, 1], log: [...l, { n: 3, id: 'd12', law: 'kimeru', at, note: 'イヤホン。まだ欲しいか' }], remands: [{ src: 3, at, due: Date.parse(t) - 1e7 }] }); }, go: (p) => p.click('#remand') },
   { cap: ['六本とも折れば、', '満期出所。'], at: EVE, s: (t) => state(t, 17, { bars: [3, 3, 3, 3, 2, 3], pending: { id: 'e03', due: 0 } }), go: async (p) => { await accept(p); await p.click('#submit'); await p.clock.runFor(1200); await p.click('#release'); await p.clock.runFor(1500); } },
   { cap: ['時間のある日は、', '特別刑。'], at: NOON, s: (t) => state(t, 9), go: (p) => p.click('#tab-special') },
   { cap: ['十回従えば、', '法を書く側へ。'], at: NOON, s: (t) => state(t, 12), go: async (p) => { await p.click('#tab-laws'); await p.click('#legislate'); await p.fill('#law-text', '湯が沸くまで、窓の外を見よ。'); await p.locator('#law-text').blur(); } },

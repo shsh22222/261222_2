@@ -1,10 +1,11 @@
 import { Capacitor } from '@capacitor/core';
 import { orderById, plain, RAID_IDS } from '../content/orders';
-import { raidTimes, type State } from '../engine';
+import { ago, raidTimes, remandOrder, type State } from '../engine';
 
 /** 通知はネイティブ版だけの機能。すべて端末内で予約し、サーバーは使わない。 */
 export const canNotify = Capacitor.isNativePlatform();
 const RAID_BASE = 1000;
+const REMAND_BASE = 100;
 const PENDING_ID = 1;
 const TIMER_ID = 2;
 /** 既定のままだと、予約のたびにAndroidの設定画面へ飛ばされる。数分のずれは許す */
@@ -47,6 +48,33 @@ export async function scheduleRaids(s: State) {
       ...loose,
     })),
   });
+}
+
+let queue: Promise<void> = Promise.resolve();
+/** 差戻審の知らせ。ロック画面に本人の言葉は出さない。続けて呼ばれても、順に組み直す。 */
+export function scheduleRemands(s: State): Promise<void> {
+  if (!canNotify) return queue;
+  queue = queue.then(async () => {
+    const { LocalNotifications: N } = await plugin();
+    const old = (await N.getPending()).notifications.filter((n) => n.id >= REMAND_BASE && n.id < RAID_BASE);
+    if (old.length) await N.cancel({ notifications: old.map(({ id }) => ({ id })) });
+    const list = s.remands
+      .filter((r) => r.due > Date.now() && remandOrder(s, r))
+      .sort((a, b) => a.due - b.due)
+      .slice(0, 30);
+    if (!list.length || (await N.checkPermissions()).display !== 'granted') return;
+    await N.schedule({
+      notifications: list.map((r, i) => ({
+        id: REMAND_BASE + i,
+        title: '差戻審',
+        body: `${ago(r.at, new Date(r.due))}のあなたから、命令が一件。`,
+        extra: { remand: r.src },
+        schedule: { at: new Date(r.due), allowWhileIdle: true },
+        ...loose,
+      })),
+    });
+  }).catch((e) => console.warn('差戻しの通知を予約できませんでした', e));
+  return queue;
 }
 
 async function one(id: number, at: Date | null, body: string) {

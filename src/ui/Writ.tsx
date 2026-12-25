@@ -16,7 +16,7 @@ const PRINT = [
 ];
 
 /** 拇印。押し続けると朱が満ちる。 */
-function Thumb({ onDone }: { onDone: () => void }) {
+export function Thumb({ onDone }: { onDone: () => void }) {
   const [p, setP] = useState(0);
   const [hint, setHint] = useState(false);
   const raf = useRef(0);

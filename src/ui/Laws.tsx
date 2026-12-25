@@ -1,9 +1,11 @@
 import { useEffect, useState } from 'preact/hooks';
 import { LAWS, lawInfo, orders, plain, type Law } from '../content/orders';
 import { GRADE_LABEL, theories, theory, type Grade, type TheoryId } from '../content/theories';
-import { canLegislate, LEGISLATE_AT, type State } from '../engine';
+import { backAt, canLegislate, LEGISLATE_AT, type State } from '../engine';
+import { askNotify, scheduleRemands } from '../platform/notify';
+import { phrase } from '../tate';
 import { buzz, play } from '../platform/feel';
-import { patch } from '../store';
+import { get, patch } from '../store';
 import { Btn, Choice, Sheet, Tate } from './bits';
 
 const ofLaw = (l: Law): TheoryId[] => [...new Set(orders.filter((o) => o.law === l).map((o) => o.th))];
@@ -33,14 +35,6 @@ const SECS = [
   { id: 180, name: '3分' },
 ];
 
-/** 句読点を、縦書きの折り返し位置にする。 */
-export const phrase = (t: string) =>
-  t
-    .replaceAll('|', '')
-    .replace(/\s+/g, ' ')
-    .trim()
-    .replace(/([、。])(?=.)/g, '$1|');
-
 function Legislate({ s, onClose }: { s: State; onClose: () => void }) {
   const [t, setT] = useState('');
   const [law, setLaw] = useState<Law>('kimeru');
@@ -65,7 +59,13 @@ function Legislate({ s, onClose }: { s: State; onClose: () => void }) {
         id="enact"
         disabled={!text}
         onClick={() => {
-          patch({ custom: [...s.custom, { id: `my-${Date.now().toString(36)}`, law, t: text, sec }] });
+          const now = new Date();
+          const id = `my-${now.getTime().toString(36)}`;
+          patch({
+            custom: [...s.custom, { id, law, t: text, sec }],
+            remands: [...s.remands, { src: id, at: now.getTime(), due: backAt(1, now).getTime() }],
+          });
+          void askNotify().then(() => scheduleRemands(get()));
           play('stamp');
           buzz('heavy');
           onClose();
@@ -73,7 +73,7 @@ function Legislate({ s, onClose }: { s: State; onClose: () => void }) {
       >
         公布する
       </Btn>
-      <p class="tip">公布した法は、近いうちに一度、裁判所の命令に混ざってあなたへ届きます。</p>
+      <p class="tip">公布した法は、明日、あなたの名の令状で届きます。そのあとは、裁判所の命令に混ざります。</p>
     </Sheet>
   );
 }
@@ -128,7 +128,7 @@ export function Laws({ s, focus }: { s: State; focus: Law | 'rippo' | null }) {
               <li key={c.id}>
                 <i>{lawInfo[c.law].mark}</i>
                 <span>{plain(c.t)}</span>
-                <button type="button" onClick={() => patch({ custom: s.custom.filter((x) => x.id !== c.id) })}>
+                <button type="button" onClick={() => patch({ custom: s.custom.filter((x) => x.id !== c.id), remands: s.remands.filter((r) => r.src !== c.id) })}>
                   廃止
                 </button>
               </li>

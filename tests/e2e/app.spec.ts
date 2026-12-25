@@ -298,6 +298,101 @@ test('別の命令を猶予すると前の猶予が消えることを、先に�
   await expect(page.locator('dialog')).toContainText('奥歯の噛みしめを発見し、直ちに釈放せよ。」は取り消されます');
 });
 
+const PROMISE = { log: [{ n: 1, id: 'd12', law: 'kimeru', at: Date.parse('2026-06-07T12:00:00+09:00'), note: 'イヤホン。まだ欲しいか' }] };
+const RETURNED = { ...PROMISE, sig: 'M20 60L80 30L140 90L220 40', remands: [{ src: 1, at: Date.parse('2026-06-07T12:00:00+09:00'), due: Date.parse('2026-06-10T09:00:00+09:00') }] };
+
+test('三日の猶予を言い渡すと、三日後に自分の言葉が令状で戻る', async ({ page }) => {
+  await exec(page, 'd12');
+  await expect(page.locator('.back .tip')).toHaveText('6月13日（土）の朝九時に、あなたの名の令状で届きます。');
+  await page.fill('#note', 'イヤホン。まだ欲しいか');
+  await page.click('#submit');
+  await expect(page.locator('#sentback')).toContainText('6月13日（土）');
+  await page.click('#home');
+  await expect(page.locator('#remand')).toHaveCount(0);
+  await page.clock.setSystemTime(new Date('2026-06-13T09:05:00+09:00'));
+  await page.clock.runFor(21_000);
+  await expect(page.locator('#remand')).toContainText('三日前のあなたから');
+  await expect(page.locator('#remand')).not.toContainText('イヤホン');
+  await page.click('#remand');
+  await expect(page.getByRole('heading', { name: 'イヤホン。まだ欲しいか' })).toBeVisible();
+  await expect(page.locator('main.remand')).toContainText('この命令を出したのは、あなたである。');
+  await page.clock.runFor(60_000);
+  await expect(page.locator('main.remand')).toBeVisible();
+});
+
+test('差戻審に従うと鉄格子が一撃で折れ、記録に発令日が残る', async ({ page }) => {
+  await open(page, seeded(RETURNED));
+  await page.click('#remand');
+  await expect(page.locator('.mysign')).toBeVisible();
+  await page.locator('#thumb').focus();
+  await page.keyboard.press('Enter');
+  await expect(page.locator('main.exec')).toBeVisible();
+  await page.reload();
+  await page.click('#active');
+  await page.getByRole('button', { name: '執行した' }).click();
+  await expect(page.locator('main.done')).toContainText('折れました');
+  expect((await saved(page)).bars).toEqual([0, 0, 0, 0, 0, 3]);
+  await page.click('#home');
+  await expect(page.locator('#remand')).toHaveCount(0);
+  await page.click('#tab-record');
+  await expect(page.locator('.log')).toContainText(['発令6/7 → 執行6/10']);
+});
+
+test('差戻審は一度だけ延ばせて、時効にもできる', async ({ page }) => {
+  await open(page, seeded(RETURNED));
+  await page.click('#remand');
+  await page.click('#extend');
+  await page.getByRole('button', { name: '明日' }).click();
+  await expect(page.locator('#remand')).toHaveCount(0);
+  await page.clock.setSystemTime(new Date('2026-06-11T09:05:00+09:00'));
+  await page.clock.runFor(21_000);
+  await page.click('#remand');
+  await expect(page.locator('#extend')).toBeDisabled();
+  await page.click('#lapse');
+  await page.click('#lapse-yes');
+  await expect(page.getByRole('heading', { name: '時効成立' })).toBeVisible();
+  const s = await saved(page);
+  expect([s.remands, s.bars[5], s.log.length]).toEqual([[], 1, 2]);
+});
+
+test('差戻しは取り消せて、もとの記録を消しても消える', async ({ page }) => {
+  await open(page, seeded(RETURNED));
+  await page.click('#tab-record');
+  await expect(page.locator('#waiting')).toContainText('届いています');
+  await page.getByRole('button', { name: '取り消す' }).click();
+  await expect(page.locator('#waiting')).toHaveCount(0);
+  await page.evaluate(([k, v]) => localStorage.setItem(k, v), [KEY, JSON.stringify(seeded(RETURNED))]);
+  await page.reload();
+  await page.click('#tab-record');
+  await page.locator('.log li button').click();
+  await page.getByRole('button', { name: 'この記録を消す' }).click();
+  expect((await saved(page)).remands).toEqual([]);
+});
+
+test('日付を選んで差し戻せる。過ぎた日や、夜の「今夜」は選べない', async ({ page }) => {
+  await exec(page, 'd20', {}, NIGHT);
+  await page.fill('#note', '温泉');
+  await expect(page.locator('.back')).not.toContainText('今夜');
+  await page.fill('#back-date', '2026-12-01');
+  await expect(page.locator('#submit')).toBeDisabled();
+  await page.fill('#back-date', '2027-02-14');
+  await expect(page.locator('.back .tip')).toContainText('2月14日（日）の朝九時');
+  await page.click('#submit');
+  await finished(page);
+  expect((await saved(page)).remands).toEqual([{ src: 1, at: expect.any(Number), due: Date.parse('2027-02-14T09:00:00+09:00') }]);
+});
+
+test('長い約束も、差戻審で最後まで読める', async ({ page }) => {
+  await page.setViewportSize({ width: 320, height: 600 });
+  const note = `${'歯医者に電話する。'.repeat(20)}終わり`;
+  await open(page, seeded({ ...RETURNED, log: [{ ...PROMISE.log[0], id: 'd11', note }] }));
+  await page.click('#remand');
+  await expect(page.locator('.words')).toHaveText(note);
+  await noSideScroll(page);
+  await page.locator('#lapse').scrollIntoViewIfNeeded();
+  await expect(page.locator('#lapse')).toBeInViewport();
+});
+
 test('書いたものは記録に残り、あとから消せる', async ({ page }) => {
   await exec(page, 'd06');
   await page.fill('#note', '電車に乗ったら<b>窓</b>を見る');
@@ -371,6 +466,11 @@ test('立法した法が保存され、命令として届く', async ({ page }) 
   await expect(page.locator('.own')).toContainText('湯が沸くまで、窓の外を見よ。');
   const { custom } = await saved(page);
   expect(custom[0].t).toBe('湯が沸くまで、|窓の外を見よ。');
+  // 公布した翌朝、自分の名の令状で必ず届く
+  await page.clock.setSystemTime(new Date('2026-06-11T09:05:00+09:00'));
+  await page.click('#tab-home');
+  await page.click('#remand');
+  await expect(page.getByRole('heading', { name: '湯が沸くまで、窓の外を見よ。' })).toBeVisible();
 });
 
 test('街歩きの刑は、暗くなると執行しない', async ({ page }) => {
@@ -473,7 +573,7 @@ test('一度開けば、圏外でも起動する', async ({ page, context }) => 
 for (const [name, at] of [['昼', NOON], ['夜', NIGHT]] as const)
   test(`読みやすさと操作のしやすさに、重大な違反がない（${name}）`, async ({ page }) => {
     const log = Array.from({ length: 12 }, (_, i) => ({ n: i + 1, id: 'a01', law: 'kan', at: 1.75e12 + i * 1e7, felt: 1 }));
-    await open(page, seeded({ log, releases: [{ at: 1.75e12, n: 9 }], pending: { id: 'd03', due: 0 }, severity: 'mild' }), at);
+    await open(page, seeded({ log: [...log, { n: 13, id: 'd12', law: 'kimeru', at: Date.parse(at) - 3 * 864e5, note: 'イヤホン。三日待つ' }], sig: RETURNED.sig, remands: [{ src: 13, at: Date.parse(at) - 3 * 864e5, due: Date.parse(at) - 1e6 }], releases: [{ at: 1.75e12, n: 9 }], pending: { id: 'd03', due: 0 }, severity: 'mild' }), at);
     const check = async (label: string) => {
       await page.waitForTimeout(500);
       const r = await new AxeBuilder({ page }).withTags(['wcag2a', 'wcag2aa', 'wcag21aa']).analyze();
@@ -486,6 +586,9 @@ for (const [name, at] of [['昼', NOON], ['夜', NIGHT]] as const)
       await check(t);
     }
     await page.click('#tab-home');
+    await page.click('#remand');
+    await check('remand');
+    await page.goBack();
     await page.click('#settings');
     await check('settings');
     await page.getByRole('button', { name: '閉じる' }).click();
@@ -513,4 +616,9 @@ for (const width of [320, 360, 430, 1280])
     await page.click('#pending');
     await noSideScroll(page);
     await expect(page.locator('#refuse')).toBeVisible();
+    await page.locator('#thumb').focus();
+    await page.keyboard.press('Enter');
+    await expect(page.locator('.back')).toBeVisible();
+    await page.locator('.back label', { hasText: '日付' }).click();
+    await noSideScroll(page);
   });

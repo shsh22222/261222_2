@@ -168,6 +168,57 @@ await step('猶予していた命令を受けて、執行の画面に進む', as
   shot('6-exec');
 });
 
+/** 保存データを書き換えて、読み込み直す */
+const edit = async (f, arg) => {
+  await page.evaluate(
+    async ([src, a]) => {
+      const P = globalThis.Capacitor.Plugins.Preferences;
+      const s = JSON.parse((await P.get({ key: 'jiyu-no-kei' })).value);
+      new Function('s', 'a', src)(s, a);
+      await P.set({ key: 'jiyu-no-kei', value: JSON.stringify(s) });
+    },
+    [f, arg],
+  );
+  await page.reload();
+  await page.waitForSelector('main');
+};
+const notices = () => page.evaluate(async () => (await globalThis.Capacitor.Plugins.LocalNotifications.getPending()).notifications.filter((n) => n.id >= 100 && n.id < 1000).map((n) => [n.id, n.title, n.body]));
+await step('約束を書くと、三日後に差戻審の通知が予約される', async () => {
+  await edit("s.active = null; s.pending = { id: 'd12', due: 0 };");
+  await page.click('#pending');
+  await page.locator('#thumb').focus();
+  await page.keyboard.press('Enter');
+  await page.fill('#note', 'イヤホン。まだ欲しいか');
+  await page.click('#submit');
+  await expect(page.locator('#sentback')).toBeVisible();
+  await expect.poll(notices).toEqual([[100, '差戻審', '三日前のあなたから、命令が一件。']]);
+  shot('7-sentback');
+});
+await step('期日に通知が実際に届き、触れると差戻審が開く', async () => {
+  await edit('s.remands[0].due = Date.now() + a;', 45_000);
+  await expect.poll(notices).toHaveLength(1);
+  adb('shell', 'input', 'keyevent', 'KEYCODE_HOME');
+  const t0 = Date.now();
+  // 正確な時刻は求めていないので、数分の遅れは許す
+  while (!/差戻審/.test(adb('shell', 'dumpsys', 'notification', '--noredact'))) {
+    if (Date.now() - t0 > 240_000) throw new Error('四分待っても通知が届かない');
+    await sleep(5000);
+  }
+  console.log(`  届くまで ${Math.round((Date.now() - t0) / 1000)}秒（予約は45秒後）`);
+  adb('shell', 'cmd', 'statusbar', 'expand-notifications');
+  await sleep(2500);
+  shot('8-notice');
+  adb('shell', 'uiautomator', 'dump', '/sdcard/ui.xml');
+  const ui = adb('shell', 'cat', '/sdcard/ui.xml');
+  const at = ui.match(/text="[^"]*のあなたから、命令が一件。"[^>]*bounds="\[(\d+),(\d+)\]\[(\d+),(\d+)\]"/);
+  if (!at) throw new Error('通知の一覧に見つからない');
+  const [x1, y1, x2, y2] = at.slice(1).map(Number);
+  adb('shell', 'input', 'tap', String((x1 + x2) >> 1), String((y1 + y2) >> 1));
+  await expect(page.locator('main.remand')).toContainText('この命令を出したのは、あなたである。', { timeout: 20_000 });
+  await sleep(1200);
+  shot('9-remand');
+});
+
 const log = adb('logcat', '-d');
 writeFileSync('smoke/logcat.txt', log);
 // 画面ができる前にCapacitorが余白を書き込もうとして出す記録。自分で捕まえていて害はない

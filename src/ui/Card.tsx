@@ -129,7 +129,7 @@ export async function writCard(text: string, e: Entry): Promise<string> {
   vertical(g, cols, W / 2 + span / 2, 155, size, LEAD);
   small(g, caseNo(e.n, at), 170, H - 246, 30);
   small(g, `${kanjiDate(at)}　自由裁判所`, 170, H - 196, 30);
-  stamp(g, '執行済', W - 290, H - 340, 78);
+  stamp(g, e.end === 'lapse' ? '時効' : '執行済', W - 290, H - 340, 78);
   plate(g);
   return c.toDataURL('image/png');
 }

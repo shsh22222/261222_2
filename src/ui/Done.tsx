@@ -1,7 +1,7 @@
 import { useEffect, useState } from 'preact/hooks';
 import { lawInfo, type Order } from '../content/orders';
 import { GRADE_LABEL, theory } from '../content/theories';
-import { LEGISLATE_AT, type Entry, type Felt, type State } from '../engine';
+import { dayLabel, LEGISLATE_AT, type Entry, type Felt, type State } from '../engine';
 import { buzz, play } from '../platform/feel';
 import { askNotify, canNotify, scheduleRaids } from '../platform/notify';
 import { get, set } from '../store';
@@ -37,6 +37,8 @@ export function DoneView(p: { order: Order; entry: Entry; before: number[]; s: S
     set((s) => ({ ...s, raid: { ...s.raid, on: true } }));
     void scheduleRaids(get());
   };
+  const lapse = p.entry.end === 'lapse';
+  const back = p.s.remands.find((r) => r.src === p.entry.n);
   const th = theory(p.order.th);
   useEffect(() => {
     play('stamp');
@@ -60,7 +62,7 @@ export function DoneView(p: { order: Order; entry: Entry; before: number[]; s: S
       <section class="paper">
         <header>
           <div>
-            <h1>前科{count}犯</h1>
+            <h1>{lapse ? '時効成立' : `前科${count}犯`}</h1>
             <p>
               {p.bent >= 0
                 ? p.s.bars[p.bent] >= 3
@@ -69,7 +71,7 @@ export function DoneView(p: { order: Order; entry: Entry; before: number[]; s: S
                 : '記録に加えました。'}
             </p>
           </div>
-          <Stamp slam>執行済</Stamp>
+          <Stamp slam>{lapse ? '時効' : '執行済'}</Stamp>
         </header>
         <h2>執行の理由</h2>
         <p class="why">{p.order.why}</p>
@@ -102,6 +104,7 @@ export function DoneView(p: { order: Order; entry: Entry; before: number[]; s: S
         <p class="tip" aria-live="polite">
           {felt === null ? '答えると、あなたに効く命令が増えていきます。' : FEEL.find((f) => f.v === felt)!.r}
         </p>
+        {back && <p class="news" id="sentback">この約束は、{dayLabel(back.due)}に、あなたの名の令状で戻ってきます。</p>}
         {news && (
           <div class="news">
             <p>十の命令を果たした者には、立法権が認められます。</p>

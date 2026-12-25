@@ -49,7 +49,7 @@ export function Seal({ size = 64, text = '自由裁判所之印' }: { size?: num
       <rect x="4" y="4" width="82" height="82" rx="5" fill="none" stroke="currentColor" stroke-width="5" />
       {cols.map((c, i) =>
         [...c].map((ch, j) => (
-          <text key={`${i}${j}`} x={71 - i * 26} y={c.length === 1 ? 53 : 30 + j * 25} text-anchor="middle" font-size="24">
+          <text key={`${i}${j}`} x={45 + (cols.length - 1) * 13 - i * 26} y={(c.length === 1 ? 53 : c.length === 2 ? 41 : 30) + j * 25} text-anchor="middle" font-size="24">
             {ch}
           </text>
         )),
