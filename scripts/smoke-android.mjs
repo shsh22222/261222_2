@@ -42,8 +42,6 @@ const launch = async () => {
         // WebViewは起動時に Google Play 開発者サービスから書体を読む。その最中にあちらが再起動すると、OSがアプリごと閉じる。
         // アプリ側では防げないので、開き直して続け、記録が残っていることは後の手順で確かめる
         if (!swept()) throw e;
-        console.log('  Google Play開発者サービスの再起動に巻き込まれて閉じた。開き直す');
-        adb('logcat', '-c');
         adb('shell', 'am', 'start', '-W', '-n', `${ID}/.MainActivity`);
         await sleep(5000);
         continue;
@@ -53,7 +51,15 @@ const launch = async () => {
     }
   }
 };
-const swept = () => adb('logcat', '-d').split('\n').some((l) => l.includes(`:${ID}/`) && /Killing .*depends on provider com\.google\.android\.gms/.test(l));
+let sweeps = 0;
+/** 前に見たときより後に、巻き添えで閉じられたか */
+const swept = () => {
+  const n = adb('logcat', '-d').split('\n').filter((l) => l.includes(`:${ID}/`) && /Killing .*depends on provider com\.google\.android\.gms/.test(l)).length;
+  const more = n > sweeps;
+  sweeps = n;
+  if (more) console.log('  Google Play開発者サービスの再起動に巻き込まれて閉じた。開き直す');
+  return more;
+};
 const front = () => adb('shell', 'dumpsys', 'activity', 'activities').match(/ResumedActivity.*/)?.[0] ?? '';
 const shot = (n) => writeFileSync(`smoke/${n}.png`, execFileSync('adb', ['exec-out', 'screencap', '-p'], { maxBuffer: 1 << 26, timeout: 60_000 }));
 const back = () => adb('shell', 'input', 'keyevent', 'KEYCODE_BACK');
@@ -159,9 +165,15 @@ await step('強制終了と再起動を五回くり返しても、猶予と設�
     await sleep(800);
     adb('shell', 'am', 'force-stop', ID);
     await sleep(1500);
-    await launch();
-    await expect(page.locator('#pending')).toBeVisible();
-    expect((await reserved()).filter((n) => n >= 1000).length).toBeGreaterThan(3);
+    const kept = async () => {
+      await launch();
+      await expect(page.locator('#pending')).toBeVisible();
+      expect((await reserved()).filter((n) => n >= 1000).length).toBeGreaterThan(3);
+    };
+    await kept().catch(async (e) => {
+      if (!swept()) throw e;
+      await kept();
+    });
     console.log(`  ${i}回目 問題なし`);
   }
 });
