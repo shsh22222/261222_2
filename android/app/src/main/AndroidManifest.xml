@@ -35,8 +35,7 @@
                 android:resource="@xml/file_paths"></meta-data>
         </provider>
 
-        <!-- 絵文字書体の取得のために Google Play 開発者サービスへつながり、あちらが再起動するとアプリも道連れで終了する。
-             画面はすべてWebViewで描くので要らない -->
+        <!-- 画面はすべてWebViewで描くので、標準部品用の絵文字書体は取りに行かせない -->
         <provider
             android:name="androidx.startup.InitializationProvider"
             android:authorities="${applicationId}.androidx-startup"

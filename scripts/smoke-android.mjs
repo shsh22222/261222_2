@@ -37,12 +37,23 @@ const launch = async () => {
     try {
       return await attach();
     } catch (e) {
+      if (i === 3) throw e;
+      if (!front().includes(ID)) {
+        // WebViewは起動時に Google Play 開発者サービスから書体を読む。その最中にあちらが再起動すると、OSがアプリごと閉じる。
+        // アプリ側では防げないので、開き直して続け、記録が残っていることは後の手順で確かめる
+        if (!swept()) throw e;
+        console.log('  Google Play開発者サービスの再起動に巻き込まれて閉じた。開き直す');
+        adb('logcat', '-c');
+        adb('shell', 'am', 'start', '-W', '-n', `${ID}/.MainActivity`);
+        await sleep(5000);
+        continue;
+      }
       // アプリが前面で動いているのに検査側だけがつながらないときは、つなぎ直す
-      if (i === 3 || !front().includes(ID)) throw e;
       console.log(`  つなぎ直し ${i}：${String(e.message).split('\n')[0]}`);
     }
   }
 };
+const swept = () => adb('logcat', '-d').split('\n').some((l) => l.includes(`:${ID}/`) && /Killing .*depends on provider com\.google\.android\.gms/.test(l));
 const front = () => adb('shell', 'dumpsys', 'activity', 'activities').match(/ResumedActivity.*/)?.[0] ?? '';
 const shot = (n) => writeFileSync(`smoke/${n}.png`, execFileSync('adb', ['exec-out', 'screencap', '-p'], { maxBuffer: 1 << 26, timeout: 60_000 }));
 const back = () => adb('shell', 'input', 'keyevent', 'KEYCODE_BACK');
@@ -137,22 +148,6 @@ await step('初めての完了画面で抜き打ちを許すと、命令その�
   await page.click('#home');
   await page.click('#settings');
   await expect(page.locator('#s-raid')).toBeChecked();
-});
-await step('起動の途中で、何がGoogle Play開発者サービスの書体機能を呼ぶかを記録する', async () => {
-  adb('shell', 'am', 'force-stop', ID);
-  await sleep(1000);
-  adb('logcat', '-c');
-  adb('shell', 'am', 'start', '-n', `${ID}/.MainActivity`);
-  let seen = 0;
-  for (let i = 0; i < 16; i++) {
-    const uses = adb('shell', 'dumpsys', 'activity', 'providers').split(/\n(?=\s*\* ContentProviderRecord)|\n\s*\n/).filter((x) => /^\s*\* ContentProviderRecord\{.*FontsProvider/.test(x) && x.includes(ID));
-    if (uses.length && !seen++) console.log(`  ${i}回目の記録で接続あり\n${uses[0].split('\n').filter((l) => l.includes(ID)).join('\n')}`);
-    await sleep(250);
-  }
-  const pid = adb('shell', 'pidof', ID).trim();
-  const lines = adb('logcat', '-d').split('\n').filter((l) => /font|emoji/i.test(l) || (l.includes(` ${pid} `) && /provider|gms|dynamite|cr_/i.test(l)));
-  console.log(`  接続 ${seen}/16\n${lines.slice(0, 40).map((l) => l.slice(0, 260)).join('\n')}`);
-  await launch();
 });
 await step('端末の戻るボタンで、アプリを終えずに設定が閉じる', async () => {
   back();
